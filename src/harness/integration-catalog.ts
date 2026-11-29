@@ -81,7 +81,7 @@ async function configuredMcps(ctx: Context, visibleTools: readonly string[], bun
     } catch { incomplete = true; }
   } else incomplete = true;
   const presets = ctx.get('agentPresets');
-  if (presets) {
+  if (presets?.defaultId) {
     try {
       const document = await presets.readDocument(presets.defaultId);
       // This tag handler is data-only. In particular, an expression which happens to look like a

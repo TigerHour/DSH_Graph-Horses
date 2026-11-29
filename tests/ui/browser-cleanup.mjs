@@ -1,20 +1,28 @@
-/** Public Playwright/Node cleanup for a browser process owned by one UI fixture. */
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+import { setTimeout as delay } from 'node:timers/promises';
+
+/** Wait for the Playwright process owned by this fixture, including Windows tree teardown. */
 export async function closeFixtureBrowser({ page, browser, browserServer }) {
-  if (page) await Promise.race([page.close({ runBeforeUnload: false }).catch(() => {}), delay(2000)]);
-  if (browser) await Promise.race([browser.close().catch(() => {}), delay(2000)]);
+  const bounded = (work, ms) => Promise.race([work, delay(ms, undefined, { ref: false })]);
+  if (page) await bounded(page.close({ runBeforeUnload: false }).catch(() => {}), 5000);
+  if (browser) await bounded(browser.close().catch(() => {}), 5000);
   if (!browserServer) return;
+
   const owned = browserServer.process();
-  const killing = browserServer.kill().catch(() => {});
-  await Promise.race([killing, delay(2000)]);
-  if (owned.exitCode === null && owned.signalCode === null) {
-    owned.kill('SIGKILL');
-    await Promise.race([new Promise(resolve => owned.once('exit', resolve)), delay(2000)]);
+  const running = () => owned.exitCode === null && owned.signalCode === null;
+  if (running()) {
+    const exited = new Promise(resolve => owned.once('exit', resolve));
+    await bounded(browserServer.close().catch(() => {}), 5000);
+    if (running()) {
+      const killing = browserServer.kill().catch(() => {});
+      await bounded(exited, 15000);
+      if (running()) {
+        owned.kill('SIGKILL');
+        await bounded(exited, 10000);
+      }
+      if (running()) throw new Error('The isolated UI browser did not exit after termination');
+      await bounded(killing, 2000);
+    }
   }
-  if (owned.exitCode === null && owned.signalCode === null) throw new Error('The isolated UI browser did not exit after termination');
-  // Chrome may exit before inherited debugging pipes close. Release only this
-  // launch's documented ChildProcess stdio, after its exit has been confirmed.
   for (const stream of owned.stdio) stream?.destroy?.();
   owned.unref();
-  await Promise.race([killing, delay(2000)]);
 }

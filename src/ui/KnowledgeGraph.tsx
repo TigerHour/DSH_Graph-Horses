@@ -47,7 +47,7 @@ export function KnowledgeGraph({ view, entries, onEntry, onSource, onRebuild, re
   const [selection, setSelection] = useState<Selection>();
   const [query, setQuery] = useState('');
   const svg = useRef<SVGSVGElement>(null);
-  const drag = useRef<Drag>();
+  const drag = useRef<Drag | undefined>(undefined);
   const suppressClick = useRef(false);
   const nodeButtons = useRef(new Map<string, HTMLButtonElement>());
   const markerId = `wf-concept-arrow-${useId().replaceAll(':', '')}`;

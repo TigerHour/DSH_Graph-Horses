@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client';
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client';
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client';
 import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client';
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client';
 import { WorkforceWorkspace, clearWorkforceDrafts } from '../ui/index.js';
 import { ProjectExecutionReview } from '../ui/ProjectExecutionReview.js';

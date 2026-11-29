@@ -38,13 +38,15 @@ function list(repo) {
   return git(repo, ['worktree', 'list', '--porcelain', '-z']).split('\0\0').filter(Boolean).map((block) => {
     const row = {};
     for (const line of lines0(block)) { const index = line.indexOf(' '); row[index === -1 ? line : line.slice(0, index)] = index === -1 ? true : line.slice(index + 1); }
+    // Git for Windows prints forward slashes; compare with the native absolute path.
+    if (row.worktree) row.worktree = resolve(row.worktree);
     return row;
   });
 }
 
 function mainRepo(path) {
   const repo = realpathSync(path);
-  if (git(repo, ['rev-parse', '--show-toplevel']).trim() !== repo || list(repo)[0]?.worktree !== repo) fail('repo 必须是主仓库工作目录的根路径');
+  if (resolve(git(repo, ['rev-parse', '--show-toplevel']).trim()) !== repo || list(repo)[0]?.worktree !== repo) fail('repo 必须是主仓库工作目录的根路径');
   const common = realpathSync(git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim());
   return { repo, common };
 }
@@ -55,13 +57,13 @@ function context(args) {
   // Never dereference a user-supplied target alias; ownership is tied to one physical checkout.
   const { repo, common } = mainRepo(args.repo), worktree = realpathSync(args.worktree);
   if (resolve(args.worktree) !== worktree) fail(`worktree 路径含符号链接或别名：${args.worktree}`);
-  if (git(repo, ['rev-parse', '--show-toplevel']).trim() !== repo) fail('repo 必须是主仓库工作目录的根路径');
+  if (resolve(git(repo, ['rev-parse', '--show-toplevel']).trim()) !== repo) fail('repo 必须是主仓库工作目录的根路径');
   const rows = list(repo), main = rows[0];
   if (main?.worktree !== repo) fail('repo 必须指向主工作树，而非另一个临时工作树');
   if (worktree === repo || inside(worktree, repo)) fail('主工作树或包含主工作树的目录不能清理');
   const row = rows.find((entry) => entry.worktree === worktree);
   if (!row || row.bare || row.prunable || row.locked) fail(`目标不是可清理的已注册工作树（不存在、锁定或已损坏）：${worktree}`);
-  if (git(worktree, ['rev-parse', '--show-toplevel']).trim() !== worktree) fail('目标不是工作树根目录');
+  if (resolve(git(worktree, ['rev-parse', '--show-toplevel']).trim()) !== worktree) fail('目标不是工作树根目录');
   if (realpathSync(git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim()) !== common) fail('目标工作树不属于指定仓库');
   const gitDir = realpathSync(git(worktree, ['rev-parse', '--absolute-git-dir']).trim());
   if (!inside(resolve(common, 'worktrees'), gitDir) || gitDir === resolve(common, 'worktrees')) fail('目标 Git 管理目录不属于 linked worktree');

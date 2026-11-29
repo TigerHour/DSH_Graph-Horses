@@ -1,5 +1,5 @@
 import { resolveTemporaryEmployeeModel } from '../src/harness/host.js';
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native';
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createHash } from 'node:crypto';
@@ -69,7 +69,7 @@ async function fixture(t: TestContext) {
     ingestFor: async () => { counters.knowledgeIngest++; }, searchFor: async () => [], readFor: async () => undefined,
   };
   const ctx = new Context(), adapter = new OfflineAdapter();
-  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, FileSystem, WorkingDirectory, SkillRegistry, AgentRegistry]) await ctx.plugin(plugin);
+  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolRegistry, FileSystem, WorkingDirectory, SkillRegistry, AgentRegistry]) await ctx.plugin(plugin);
   await ctx.plugin(AgentLoop, { agents: [] }); await ctx.plugin(FileTools); await ctx.plugin(SkillTool);
   ctx.llm.registerAdapter(['resident-fixture'], adapter);
   ctx.systemPrompt.section({ name: 'resident-native-system', order: -1000, text: 'NATIVE_SYSTEM_IDENTITY_SENTINEL' });
@@ -96,7 +96,7 @@ async function fixture(t: TestContext) {
       const configured = temporary ? resolveTemporaryEmployeeModel(store.snapshot(), { ...temporary, projectId: project.id, sessionId: agent.id, turnKey }) : resident.employee?.modules.model;
       if (!configured) return undefined;
       return { model: { provider: configured.provider!, model: configured.model!, ...(configured.reasoningEffort ? { reasoningEffort: ReasoningEffortId(configured.reasoningEffort) } : {}) },
-        ...(!temporary && resident.conversationEmployee?.mode === 'consult' ? { toolPolicy: 'consult' as const } : {}) };
+        ...(!temporary && resident.conversationEmployee?.mode === 'consult' ? { toolPolicy: 'consult' as const } : { toolNames: runtime.conversationToolDefinitions(false).map(tool => tool.name) }) };
     },
     prepare: async (agent, key, request, signal, context) => {
       const temporary = temporaryTargets.get(agent.id);
@@ -159,7 +159,8 @@ test('explicit resident consult and execute keep native history/stream, restore 
   assert.equal(first.model, 'employee-template-product', 'explicit employee model is retained');
   assert.equal(first.reasoningEffort, ReasoningEffortId('high'), 'consult preserves the explicitly configured employee reasoning');
   assert.equal(first.messages.filter(message => message.source?.kind === 'skill-catalog').length, 0);
-  assert.deepEqual(f.counters, { skillDiscoveryCalls: 0, skillBodies: 0, knowledgePrepare: 0, knowledgeOverview: 0, knowledgeIngest: 0 });
+  // The official skill provider inspects metadata before the plugin filters the consultation input.
+  assert.deepEqual(f.counters, { skillDiscoveryCalls: 1, skillBodies: 0, knowledgePrepare: 0, knowledgeOverview: 0, knowledgeIngest: 0 });
   assert.doesNotMatch(visible(first), /RESIDENT_REQUIRED_SKILL_BODY_SENTINEL|RESIDENT_C_KNOWLEDGE_SENTINEL/);
   const second = await f.send('再介绍一次你的职责');
   assert.match(visible(second), /OFFLINE_RESIDENT_ANSWER_1/);

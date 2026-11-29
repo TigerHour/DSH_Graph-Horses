@@ -57,8 +57,8 @@ test('memory CRUD isolates projects and employees, verifies sources, rejects sym
   await assert.rejects(store.saveMemory({ projectId: project.id, employeeId: other.id, scope: 'employee', title: '错误归属', content: '错误', source: { kind: 'user-confirmed', reference: '确认' } }), /跨项目/);
   await writeFile(join(root, 'decision.md'), '来源');
   await store.saveMemory({ projectId: project.id, scope: 'project', title: '文件证据', content: '事实', source: { kind: 'project-file', path: 'decision.md' } });
-  await writeFile(join(otherRoot, 'secret.md'), '其他项目资料'); await symlink(join(otherRoot, 'secret.md'), join(root, 'escape.md'));
-  await assert.rejects(store.saveMemory({ projectId: project.id, scope: 'project', title: '越界文件', content: '错误', source: { kind: 'project-file', path: 'escape.md' } }), /本项目/);
+  await writeFile(join(otherRoot, 'secret.md'), '其他项目资料'); await symlink(otherRoot, join(root, 'external'), 'junction');
+  await assert.rejects(store.saveMemory({ projectId: project.id, scope: 'project', title: '越界文件', content: '错误', source: { kind: 'project-file', path: 'external/secret.md' } }), /本项目/);
   const changed = await store.saveMemory({ ...shared, content: '采用有明确模块边界的单体' }, { expectedVersion: 1 }); assert.equal(changed.version, 2);
   await store.deleteMemory(shared.id, { expectedVersion: 2 }); assert.ok(!store.listMemories(project.id).some(m => m.id === shared.id));
 });

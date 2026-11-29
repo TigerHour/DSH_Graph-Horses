@@ -89,7 +89,7 @@ export function EmployeeEditor({ client, record, isProject, templates, employees
   const editorBusy = busy || settingsBusy;
   const [roleGenerating, setRoleGenerating] = useState(false);
   const [roleError, setRoleError] = useState<string>();
-  const roleRequest = useRef<{ controller: AbortController; cacheKey: string; fingerprint: string }>();
+  const roleRequest = useRef<{ controller: AbortController; cacheKey: string; fingerprint: string } | undefined>(undefined);
   const roleContext = useRef({ draft, cacheKey, client, busy: editorBusy, hostBusy: busy, unavailable });
   roleContext.current = { draft, cacheKey, client, busy: editorBusy, hostBusy: busy, unavailable };
   const roleFingerprint = roleDraftFingerprint(draft);

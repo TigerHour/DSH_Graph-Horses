@@ -1,9 +1,10 @@
 node_modules/
-lib/
+/lib/
 .local/
 .runtime/
 artifacts/
 *.tgz
+!releases/v*/dsh-plugin-composable-workforce-*.tgz
 .DS_Store
 .env
 .env.*

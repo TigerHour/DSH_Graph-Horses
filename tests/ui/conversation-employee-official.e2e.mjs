@@ -8,14 +8,14 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveCliInstallation } from '../../integration/harness-baseline.mjs';
-import { authenticateWeb, redactWebAuth } from '../../integration/web-auth.mjs';
+import { harnessVersion, resolveCliInstallation } from '../../integration/harness-baseline.mjs';
+import { redactWebAuth } from '../../integration/web-auth.mjs';
 import { installEmployeeSettingsFixture } from './employee-settings-offline.fixture.mjs';
-import { prepareOfficialPluginRuntime } from './official-plugin-runtime.mjs';
+import { prepareOfficialPluginRuntime, waitForWorkforceApi } from './official-plugin-runtime.mjs';
 import { closeFixtureBrowser } from './browser-cleanup.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-process.env.DSH_INSTALLATION_MANIFEST ||= resolve(root, '.local/official-0.2.2-rc.1/node_modules/@deepseek-ai/dsh/package.json');
+process.env.DSH_INSTALLATION_MANIFEST ||= resolve(root, `.local/official-${harnessVersion}/node_modules/@deepseek-ai/dsh/package.json`);
 const installation = await resolveCliInstallation(root), temp = await mkdtemp(resolve(tmpdir(), 'workforce-resident-official-ui-'));
 const artifacts = resolve(process.env.WORKFORCE_RESIDENT_UI_ARTIFACTS || resolve(root, 'artifacts/conversation-employee/official-ui'));
 const archive = process.env.WORKFORCE_UI_ARCHIVE && resolve(process.env.WORKFORCE_UI_ARCHIVE);
@@ -53,14 +53,10 @@ export function apply(ctx){ctx.llm.registerAdapter(['employee-settings-fixture']
   await writeFile(resolve(profile, 'cordis.patch.yml'), `- id: composable-workforce\n  config:\n    statePath: ${JSON.stringify(resolve(temp, 'state.json'))}\n- id: agent-default-model\n  config:\n    provider: employee-settings-fixture\n    model: native-default\n`);
   const socket = createServer(); await new Promise(done => socket.listen(0, '127.0.0.1', done)); const port = socket.address().port; await new Promise(done => socket.close(done));
   const base = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, [installation.entry, '--profile', 'web', '--port', String(port), '--no-open'], { cwd: temp, env: { PATH: process.env.PATH, HOME: temp, USERPROFILE: temp, XDG_CONFIG_HOME: resolve(temp, 'config'), DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', NO_PROXY: '127.0.0.1,localhost', LANG: 'en_US.UTF-8', TERM: 'dumb' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn(process.execPath, [installation.entry, '--profile', 'web', '--port', String(port), '--no-open'], { cwd: temp, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: temp, TMP: temp, HOME: temp, USERPROFILE: temp, XDG_CONFIG_HOME: resolve(temp, 'config'), DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', NO_PROXY: '127.0.0.1,localhost', LANG: 'en_US.UTF-8', TERM: 'dumb' }, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log = (log + chunk).slice(-60000); });
-  for (let attempt = 0; attempt < 240; attempt++) {
-    assert.equal(child.exitCode, null, redactWebAuth(log)); cookie ||= (await authenticateWeb(log, base).catch(() => undefined))?.cookie || '';
-    if (cookie && (await fetch(base + '/digital-workers/api/state', { headers: { Cookie: cookie } }).catch(() => undefined))?.ok) return { base, sdk: Object.fromEntries(Object.entries(runtime.packages).map(([name, item]) => [name, item.version])) };
-    await delay(250);
-  }
-  throw Error('Official host readiness timeout: ' + redactWebAuth(log));
+  cookie = await waitForWorkforceApi(child, base, () => log);
+  return { base, sdk: Object.fromEntries(Object.entries(runtime.packages).map(([name, item]) => [name, item.version])) };
 }
 try {
   await mkdir(artifacts, { recursive: true }); const { base, sdk } = await start();
@@ -83,7 +79,9 @@ try {
   const resident = id => get('/digital-workers/api/conversation-employee?sessionId=' + encodeURIComponent(id));
   const prompt = (id, text) => rpc('session/prompt', { requestId: randomUUID(), sessionId: id, mode: 'queue', content: [{ type: 'text', text }] });
   await prompt(sessionId, 'RESIDENT_BASE_ONE'); await prompt(otherId, 'RESIDENT_BASE_TWO');
-  await expect.poll(async () => (await calls()).filter(item => item.marker.includes('RESIDENT_BASE')).length).toBe(2);
+  await expect.poll(async () => (await calls()).filter(item => item.marker.includes('RESIDENT_BASE')).length, { timeout: 90_000 }).toBe(2);
+  const nativeRequests = (await calls()).filter(item => item.stage === 'business' && item.marker.includes('RESIDENT_BASE'));
+  assert.ok(nativeRequests.every(item => item.tools.includes('web_fetch')), 'the live Agent receives the SDK Web tool after its route is ready');
   await rpc('session/rename', { sessionId, title: 'QA-显式常驻对话' }); await rpc('session/rename', { sessionId: otherId, title: 'QA-其他Chat对话' });
   assert.equal((await resident(sessionId)).conversationEmployee, null); assert.equal((await state()).employees.length, 0); assert.equal((await state()).runs.length, 0);
   check('default-Chat-native-turns-create-no-resident-binding-employee-or-run');
@@ -208,7 +206,7 @@ try {
   await writeFile(resolve(artifacts, 'failure-report.json'), JSON.stringify({ status: 'failed', checks, pageErrors, networkErrors, composerText: await page?.locator('[data-composer-card]').innerText().catch(() => undefined), error: String(error), state: await inspectState?.().catch(() => undefined), hostLog: redactWebAuth(log).slice(-10000), calls: (await readFile(callsPath, 'utf8').catch(() => '')).split('\n').filter(Boolean).map(line => JSON.parse(line)) }, null, 2));
   throw error;
  } finally {
-  if (child?.exitCode === null) { child.kill('SIGTERM'); for (let attempt = 0; attempt < 80 && child.exitCode === null; attempt++) await delay(100); if (child.exitCode === null) child.kill('SIGKILL'); }
-  await closeFixtureBrowser({ page, browser, browserServer });
-  await rm(temp, { recursive: true, force: true });
+  if (child?.exitCode === null && child.signalCode === null) { child.kill('SIGTERM'); for (let attempt = 0; attempt < 80 && child.exitCode === null && child.signalCode === null; attempt++) await delay(100); if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); }
+  try { await closeFixtureBrowser({ page, browser, browserServer }); }
+  finally { await rm(temp, { recursive: true, force: true, maxRetries: 5 }); }
 }

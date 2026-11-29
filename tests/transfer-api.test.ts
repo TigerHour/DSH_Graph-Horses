@@ -20,19 +20,19 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   const project = await seedStore.saveProject({ id: 'native-workspace', name: '原生项目', rootPath: root });
   let workspaces = [{ id: project.id, title: project.name, path: project.rootPath, sessionIds: [] }];
   let handler: ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | undefined;
+  let admissionDenied = false;
   const server = createServer((req, res) => {
     if (!handler) { res.writeHead(503).end(); return; }
+    if (admissionDenied) { res.writeHead(401).end('unauthorized'); return; }
     void Promise.resolve(handler(req, res)).catch(error => { res.writeHead(500).end(String(error)); });
   });
   await new Promise<void>((done, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', done); });
   const address = server.address(); assert.ok(address && typeof address !== 'string');
   const origin = `http://127.0.0.1:${address.port}`;
   const ctx = new Context();
-  ctx.provide('webServer', { port: address.port, register(route: { handler: typeof handler }) { handler = route.handler; return () => { handler = undefined; }; } } as never);
-  let admissionDenied = false;
-  ctx.provide('connection', { admit: () => admissionDenied ? { rejection: 401 } : {} } as never);
+  ctx.provide('webServer', { port: address.port, register(route: { auth: string; handler: typeof handler }) { assert.equal(route.auth, 'required'); handler = route.handler; return () => { handler = undefined; }; } } as never);
   ctx.provide('skills', { register: () => () => undefined, list: async () => [{ name: 'installed-project-skill', description: '项目专用技能', source: 'project', invocation: { modelInvocable: true, userInvocable: true } }] } as never);
-  ctx.provide('tools', { schemas: () => [{ name: 'read', description: 'Read files' }, { name: 'bash', description: 'Execute shell commands' }], guard: () => () => undefined } as never);
+  ctx.provide('tools', { getAll: () => [{ name: 'read', description: 'Read files' }, { name: 'bash', description: 'Execute shell commands' }], guard: () => () => undefined } as never);
   ctx.provide('systemPrompt', { context: () => () => undefined } as never);
   ctx.provide('agents', { get: () => undefined, list: () => [] } as never);
   ctx.provide('workspaceRegistry', { list: () => workspaces } as never);
@@ -65,7 +65,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
     denyAdmission() { admissionDenied = true; },
     proxyWrite: async (headers: Record<string, string>) => {
       const response = await fetch(`${origin}/digital-workers/api/command`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ action: 'work.saveBrief', payload: { projectId: project.id, goal: 'Desktop proxy delivery', completionCriteria: ['Saved through authenticated proxy'] } }) });
-      return { status: response.status, body: await response.json() as any };
+      return { status: response.status, body: response.headers.get('content-type')?.includes('application/json') ? await response.json() as any : await response.text() };
     }, changeModels() { catalog = { groups: [{ id: 'second-provider', name: '新供应商', models: [{ id: 'second-model', name: '新模型' }] }], failures: [] }; }, removeWorkspace() { workspaces = []; } };
 }
 

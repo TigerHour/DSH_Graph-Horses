@@ -104,7 +104,7 @@ export function validateState(value: unknown): asserts value is WorkforceState {
       if (flow.sourceTemplateVersion !== undefined) integer(flow.sourceTemplateVersion, '来源工作流版本', 1);
     }
   }
-  for (const p of state.projects) { textField(p.name, '项目名称'); textField(p.rootPath, '项目目录'); invariant(p.rootPath.startsWith('/'), '项目目录必须为绝对路径'); }
+  for (const p of state.projects) { textField(p.name, '项目名称'); textField(p.rootPath, '项目目录'); invariant(/^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/.test(p.rootPath), '项目目录必须为绝对路径'); }
   for (const e of state.employees) { textField(e.name, '员工名称'); textField(e.templateId, '员工模板'); textField(e.templateName, '模板名称'); integer(e.version, '员工版本', 1); integer(e.templateVersion, '员工模板版本', 1); invariant(state.projects.some(p => p.id === e.projectId), '员工项目不存在'); oneOf(e.status, ['active', 'paused'], '员工状态'); validateModules(e.modules, e.status === 'active'); if (e.managerId !== undefined) textField(e.managerId, '员工上级'); if (e.teamInstanceId !== undefined) textField(e.teamInstanceId, '团队实例'); if (e.importReview !== undefined) { object(e.importReview, '导入复核'); timestamp(e.importReview.importedAt, '导入时间'); validateModules({ ...e.modules, permissions: e.importReview.requestedPermissions }); } }
   for (const p of state.projects) validateHierarchy(state.employees.filter(e => e.projectId === p.id).map(e => ({ id: e.id, ...(e.managerId ? { parent: e.managerId } : {}) })), '项目员工');
   if (state.projectTeams !== undefined) {

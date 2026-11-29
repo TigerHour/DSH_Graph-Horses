@@ -2,8 +2,8 @@ import { access, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 /** Official release targeted by the plugin; runtime checks do not imply full release acceptance. */
-export const harnessVersion = '0.2.2-rc.1';
-export const harnessCommit = '66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db';
+export const harnessVersion = '0.2.3-alpha.3';
+export const harnessCommit = '841f76d3c51966375ebed9b25512ebce4ac02079';
 
 /** Keep development, installation, launch and regression tests on one host. */
 export function resolveHarness(root) {

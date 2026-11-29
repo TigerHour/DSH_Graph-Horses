@@ -1,4 +1,4 @@
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native';
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -19,7 +19,7 @@ import { WorkforceStore } from '../src/domain/store.js';
 import { captureWorkflowTeam } from '../src/domain/workflow-team.js';
 import { resolveConversationWorkflow } from '../src/domain/conversation-workflow.js';
 import { registerConversationWorkflowRuntime } from '../src/harness/conversation-workflow-runtime.js';
-import { WorkforceRuntime, type KnowledgeRuntime, type RuntimeConfig } from '../src/harness/runtime.js';
+import { WorkforceRuntime, workflowToolNamesForOwner, type KnowledgeRuntime, type RuntimeConfig } from '../src/harness/runtime.js';
 
 const text = (value: string): StreamChunk[] => [
   { type: 'block-start', index: 0, blockType: 'text' }, { type: 'text-delta', index: 0, text: value },
@@ -67,7 +67,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
   ] });
   const ctx = new Context();
   await ctx.plugin(LlmRuntime); await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolExecutor); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop, { agents: [] });
   await ctx.plugin(FileSystem); await ctx.plugin(WorkingDirectory); await ctx.plugin(FileTools);
   const adapter = new ScriptedAdapter(scripts); ctx.llm.registerAdapter(['fixture'], adapter);
   ctx.systemPrompt.section({ name: 'native-identity', order: 0, text: 'NATIVE_COMPLETE_SYSTEM', complete: true });
@@ -94,7 +94,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
       const view = resolveConversationWorkflow(store.snapshot(), project.id, agent.id);
       if (!view.instanceId || !view.owner) return undefined;
       const configured = view.owner.modules.model;
-      return { model: { provider: configured.provider!, model: configured.model! } };
+      return { toolNames: workflowToolNamesForOwner(runtime.conversationToolDefinitions().map(tool => tool.name), store.snapshot(), view.owner), model: { provider: configured.provider!, model: configured.model! } };
     },
     isDeliverySession: sessionId => runtime.ownsSession(sessionId) || store.snapshot().runs.some(run => run.sessionId === sessionId && (run.parentRunId || !run.conversationWorkflow)),
     prepare: async (agent, key, request, signal, context) => {
@@ -123,6 +123,17 @@ test('a stale inherited Chat workflow cannot reserve an owner or reach a model e
   assert.equal(f.adapter.requests.length, 0);
   assert.deepEqual(f.store.snapshot(), before);
   assert.match(JSON.stringify(f.native.session.snapshotEvents()), /Chat 工作区不提供工作流服务/);
+});
+
+test('a workflow with its team knowledge disabled still runs with planning tools and without memory tools', async t => {
+  const f = await fixture(t, [() => text('Delivered without shared knowledge')]);
+  const team = f.store.snapshot().projectTeams!.find(item => item.id === f.view().projectTeamId)!;
+  await f.store.setProjectTeamKnowledge({ projectId: f.project.id, teamId: team.id, enabled: false, version: team.version });
+  await f.send('Plan this step without team knowledge.');
+  assert.equal(f.rootRun().status, 'awaiting-review');
+  const names = f.adapter.requests[0]!.tools!.map(tool => tool.name);
+  assert.ok(names.includes('worker_plan_task'));
+  assert.ok(!names.includes('worker_memory_search') && !names.includes('worker_memory_write'));
 });
 
 test('ordinary native turns load the owner model, step, skill and C knowledge while retaining one native conversation', async t => {

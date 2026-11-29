@@ -13,7 +13,7 @@ async function dependencyLicenses(root, component, output, inputs) {
   await rm(resolve(output, 'licenses'), { recursive: true, force: true });
   const manifests = new Map();
   for (const input of inputs) {
-    const fullPath = resolve(root, input);
+    const fullPath = resolve(root, input).replaceAll('\\', '/');
     const marker = fullPath.lastIndexOf('/node_modules/');
     if (marker === -1) continue;
     const rest = fullPath.slice(marker + '/node_modules/'.length).split('/');

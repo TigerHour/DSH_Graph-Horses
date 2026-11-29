@@ -53,7 +53,7 @@ test('standalone template upload preserves exact original bytes and publishes ca
   assert.equal(view.categories.length, 4); assert.equal(view.sources[0]!.content, bytes.toString('utf8'));
   assert.equal(view.sources[0]!.text, '# Evidence\nA useful condition.\n');
   const original = view.sources[0]!.original!;
-  const originalPath = (await readdir(f.repository.rootPath, { recursive: true })).find(path => path.endsWith(`A-originals/${original.storageId}.json`));
+  const originalPath = (await readdir(f.repository.rootPath, { recursive: true })).find(path => path.endsWith(join('A-originals', `${original.storageId}.json`)));
   assert.ok(originalPath);
   const stored = JSON.parse(await readFile(join(f.repository.rootPath, originalPath), 'utf8'));
   assert.deepEqual(Buffer.from(stored.base64, 'base64'), bytes);
@@ -149,7 +149,7 @@ test('real PDF and DOCX originals extract bounded reading text, record processin
   assert.ok(pdfSource.processing.some(note => note.includes('Extracted PDF')));
   assert.ok(docxSource.processing.some(note => note.includes('Paragraph')));
   for (const [source, bytes] of [[pdfSource, pdf], [docxSource, docx]] as const) {
-    const path = (await readdir(f.repository.rootPath, { recursive: true })).find(path => path.endsWith(`A-originals/${source.original!.storageId}.json`))!;
+    const path = (await readdir(f.repository.rootPath, { recursive: true })).find(path => path.endsWith(join('A-originals', `${source.original!.storageId}.json`)))!;
     assert.deepEqual(Buffer.from(JSON.parse(await readFile(join(f.repository.rootPath, path), 'utf8')).base64, 'base64'), bytes);
   }
 });
@@ -173,7 +173,7 @@ test('compiler failure retains raw originals and source versions, and explicit r
   assert.equal(failed.snapshot, undefined); assert.equal(failed.sources.length, 1);
   const source = failed.sources[0]!;
   assert.equal(source.version, 1); assert.ok(source.original);
-  const path = (await readdir(f.repository.rootPath, { recursive: true })).find(path => path.endsWith(`A-originals/${source.original!.storageId}.json`))!;
+  const path = (await readdir(f.repository.rootPath, { recursive: true })).find(path => path.endsWith(join('A-originals', `${source.original!.storageId}.json`)))!;
   assert.deepEqual(Buffer.from(JSON.parse(await readFile(join(f.repository.rootPath, path), 'utf8')).base64, 'base64'), bytes);
   f.failure.active = false;
   await f.engine.upload({ target: f.target, files: [], retry: true });
@@ -242,6 +242,6 @@ test('uploaded private originals and ABC stay with the employee through team ado
   assert.ok(assigned.members.some(member => member.employeeId === employee.id));
   await f.engine.flush(); await assertRetained();
   const paths = await readdir(f.repository.rootPath, { recursive: true });
-  assert.equal(paths.filter(path => path.endsWith(`A-originals/${source.original!.storageId}.json`)).length, 1, 'team changes must not fork or copy originals');
+  assert.equal(paths.filter(path => path.endsWith(join('A-originals', `${source.original!.storageId}.json`))).length, 1, 'team changes must not fork or copy originals');
   assert.ok(!paths.some(path => path.startsWith(`projects/${f.project.id}/teams/${assigned.id}/employees/${employee.id}/`)), 'the private library remains at its bound first location');
 });

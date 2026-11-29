@@ -36,16 +36,24 @@ const env={...process.env,DSH_HOME:home,WORKFORCE_HOME:home,DSH_TELEMETRY_DISABL
 const timings=[];
 const delay=ms=>new Promise(done=>setTimeout(done,ms));
 async function programDigest(directory) {
-  const hash=createHash('sha256'); let files=0;
+  const hash = createHash('sha256');
+  const files = [];
   async function visit(path) {
-    const entries=(await readdir(path,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name));
-    for(const entry of entries){
-      const file=resolve(path,entry.name);
-      if(entry.isDirectory())await visit(file);
-      else{hash.update(file.slice(directory.length));if(entry.isSymbolicLink())hash.update(await readlink(file));else hash.update(await readFile(file));files++;}
+    const entries = (await readdir(path, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const file = resolve(path, entry.name);
+      if (entry.isDirectory()) await visit(file);
+      else files.push({ file, link: entry.isSymbolicLink() });
     }
   }
-  await visit(directory);return {sha256:hash.digest('hex'),files};
+  await visit(directory);
+  // Preserve the original digest order while overlapping a bounded number of disk reads.
+  for (let i = 0; i < files.length; i += 8) {
+    const batch = files.slice(i, i + 8);
+    const contents = await Promise.all(batch.map(({ file, link }) => link ? readlink(file) : readFile(file)));
+    for (const [index, item] of batch.entries()) hash.update(item.file.slice(directory.length)).update(contents[index]);
+  }
+  return { sha256: hash.digest('hex'), files: files.length };
 }
 async function fileInventory(directory) {
   const result={};
@@ -106,10 +114,16 @@ const port=server.address().port;
 await new Promise(done=>server.close(done));
 const base=`http://127.0.0.1:${port}`;
 async function stop() {
-  if(!child||child.exitCode!==null)return;
-  child.kill('SIGTERM');
-  for(let i=0;i<80&&child.exitCode===null;i++)await delay(100);
-  if(child.exitCode===null){child.kill('SIGKILL');await new Promise(done=>child.once('exit',done))}
+  if(!child||child.exitCode!==null||child.signalCode!==null)return;
+  const stopped = new Promise(done => child.once('exit', done));
+  if (process.platform === 'win32') {
+    // The launcher owns a CLI child. Windows SIGTERM terminates only the parent.
+    const tree = spawn('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' });
+    await new Promise((done, reject) => { tree.once('error', reject); tree.once('exit', done); });
+  } else child.kill('SIGTERM');
+  for(let i=0;i<80&&child.exitCode===null&&child.signalCode===null;i++)await delay(100);
+  if(child.exitCode===null && child.signalCode===null) child.kill('SIGKILL');
+  await stopped;
 }
 async function start(installed) {
   const began=performance.now();
@@ -119,14 +133,15 @@ async function start(installed) {
   const patch=await readFile(resolve(profile,'cordis.patch.yml'),'utf8');
   child=spawn(process.execPath,[resolve(root,'scripts/start-harness.mjs')],{cwd:root,env:{...env,WORKFORCE_PORT:String(port)},stdio:['ignore','pipe','pipe']});
   for(const stream of[child.stdout,child.stderr])stream.on('data',chunk=>{log=(log+chunk).slice(-40000)});
-  for(let i=0;i<160;i++){
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
     assert.equal(child.exitCode,null,redactWebAuth(log));
     if (!cookie) {
       const auth = await authenticateWeb(log,base).catch(()=>undefined);
       if (!auth) { await delay(250); continue; }
       cookie=auth.cookie;
     }
-    const response=await fetch(installed?`${base}/digital-workers/api/state`:base,{headers:{Cookie:cookie},signal:AbortSignal.timeout(700)}).catch(()=>null);
+    const response=await fetch(installed?`${base}/digital-workers/api/state`:base,{headers:{Cookie:cookie},signal:AbortSignal.timeout(5000)}).catch(()=>null);
     if(response?.ok && (response.headers.get('content-type')||'').includes(installed?'application/json':'text/html')){
       if (installed) assert.equal((await fetch(`${base}/digital-workers/api/state`)).status,401,'workforce API must require native browser authentication');
       assert.equal(await readFile(resolve(profile,'package.json'),'utf8'),manifest,'launcher rewrote installation state');
@@ -283,14 +298,18 @@ try {
   for(const role of rolePresets.roles)for(const id of [role.required,...role.preferred.map(skill=>skill.id)])assert.ok(capabilities.skills.some(skill=>skill.id===id&&skill.source==='bundled'),`packaged role skill must be installed and model-invocable: ${id}`);
   await access(resolve(packagePath,'skills/worktree-cleanup/scripts/cleanup.mjs'));
   report.checks.push('six software-role presets resolve all required and preferred skills through the official model-invocable registry; QA includes code-review and the packaged task-owned worktree cleanup resource is present');
-  for(const name of ['read','write','edit','glob','grep','web_search','web_fetch']) assert.equal(capabilities.defaultTools.find(tool=>tool.id===name)?.available,true,`public default preset must include native ${name}, not only host-global tools`);
+  for(const name of ['read','write','edit','apply_patch','glob','grep']) assert.equal(capabilities.defaultTools.find(tool=>tool.id===name)?.available,true,`public default preset must include native ${name}, not only host-global tools`);
   const nativeTools=[...capabilities.defaultTools,...capabilities.specialTools];
+  // In alpha.3, tool-web grants these names to a live Agent after checking its provider route.
+  for (const name of ['web_search', 'web_fetch']) {
+    assert.ok(!nativeTools.some(tool => tool.id === name), 'a cold preset must not advertise Agent-specific Web grants');
+  }
   const nativeShell=process.platform==='win32'?'pwsh':'bash';
   assert.equal(nativeTools.find(tool=>tool.id===nativeShell)?.available,true,`native ${nativeShell} must remain available through the original DSH preset`);
   assert.ok(nativeTools.every(tool=>tool.available===true),'installed native tools must not be blocked by a separate employee adapter allowlist');
   assert.ok(nativeTools.every(tool=>!tool.id.startsWith('worker_')),'project business services must not be employee-selectable tool grants');
   assert.equal((await snapshot()).runs.length,0,'capability discovery must not execute a task');
-  report.checks.push('public default Agent preset lease exposes installed native file/Web/Shell and extension tools plus model-invocable skills through allowlisted capability DTO; employee selections are preferences rather than a second ACL; no model call or task is created');
+  report.checks.push('public default preset lease exposes native file/Shell and extension tools plus model-invocable skills; Agent-specific Web grants are absent from the cold preset through allowlisted capability DTO; employee selections are preferences rather than a second ACL; no model call or task is created');
   const path=resolve(temp,'插件验收项目');await mkdir(path);
   const created=await post('/api/workspace/create',{type:'client-request',rpcId:randomUUID(),method:'workspace/create',payload:{args:{request:{path}}}});
   assert.ok(created.result.ok);const workspace=created.result.value.workspace;

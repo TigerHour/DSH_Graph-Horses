@@ -62,7 +62,7 @@ test('removing an upload withdraws only its active reference while preserving or
   assert.equal(result.library.sources.find(item => item.title === '保留资料.md')?.text, 'Kept reference');
   await assert.rejects(f.engine.libraryDocument(f.target, 'A', source.id), { code: 'NOT_FOUND' });
   assert.equal((await f.engine.libraryDocument(f.target, 'A', source.id, source.version) as { content: string }).content, bytes.toString());
-  const originalPath = (await readdir(f.repository.rootPath, { recursive: true })).find(path => path.endsWith(`A-originals/${source.original!.storageId}.json`))!;
+  const originalPath = (await readdir(f.repository.rootPath, { recursive: true })).find(path => path.endsWith(join('A-originals', `${source.original!.storageId}.json`)))!;
   const original = JSON.parse(await readFile(join(f.repository.rootPath, originalPath), 'utf8'));
   assert.deepEqual(Buffer.from(original.base64, 'base64'), bytes);
   await f.restart();
@@ -245,9 +245,8 @@ test('production HTTP removal validates versions, target membership and origin, 
   const origin = `http://127.0.0.1:${address.port}`;
   const ctx = new Context();
   ctx.provide('webServer', { port: address.port, register(route: { handler: typeof handler }) { handler = route.handler; return () => { handler = undefined; }; } } as never);
-  ctx.provide('connection', { admit: () => ({}) } as never);
   ctx.provide('skills', { register: () => () => undefined, list: async () => [] } as never);
-  ctx.provide('tools', { schemas: () => [], guard: () => () => undefined } as never);
+  ctx.provide('tools', { getAll: () => [], guard: () => () => undefined } as never);
   ctx.provide('systemPrompt', { context: () => () => undefined } as never);
   ctx.provide('agents', { get: () => undefined, list: () => [] } as never);
   ctx.provide('workspaceRegistry', { list: () => [{ id: project.id, title: project.name, path: root, sessionIds: [] }] } as never);

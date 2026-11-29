@@ -6,7 +6,6 @@ import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-host-webserver';
-import type {} from '@deepseek-ai/dsh-client-connection';
 import type {} from '@deepseek-ai/dsh-api-session-controller';
 import type {} from '@deepseek-ai/dsh-agent-default-model';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
@@ -14,7 +13,7 @@ import { SessionId } from '@deepseek-ai/dsh-session';
 import { WorkforceStore } from '../domain/store.js';
 import { ARCHITECT_TEMPLATE_ID, SOFTWARE_TEAM_ID } from '../domain/seed.js';
 import type { CreateEmployeeInput, CreateProjectEmployeesInput, MutationOptions, ReviewRunInput, SaveEmployeeConfigurationInput, SaveMemoryInput, SaveTeamInput, SaveTemplateInput, UpdateEmployeeInput, WorkforceState } from '../domain/types.js';
-import { DEFAULT_RUNTIME_CONFIG, WorkforceRuntime, type RunRequest, type RuntimeConfig } from './runtime.js';
+import { DEFAULT_RUNTIME_CONFIG, WorkforceRuntime, workflowToolNamesForOwner, type RunRequest, type RuntimeConfig } from './runtime.js';
 import { loadEmployeeSkills, registerEmployeeSkills } from './skills.js';
 import type { CancelProjectTeamsInput, ConfigureProjectTeamInput, SetProjectTeamKnowledgeInput } from '../domain/types.js';
 import { WorkflowRepository } from '../workflow/repository.js';
@@ -44,7 +43,7 @@ import { conversationWorkflowsEnabled } from './workspace-policy.js';
 import { admitTemporaryConversationEmployee, assertNoAdditionalTemporaryEmployeeMention, conversationEmployeeChoices, employeeInfoCard, hasTemporaryEmployeeMentionMarker, parseTemporaryEmployeeMentionMarker, resolveConversationEmployee, resolveEmployeeInfo, resolveTemporaryEmployeeMention, type AdmitTemporaryConversationEmployeeInput, type ConversationEmployeeView, type SelectConversationEmployeeInput, type ClearConversationEmployeeInput } from '../domain/conversation-employee.js';
 
 export const name = 'composable-workforce';
-export const inject = ['webServer', 'connection', 'agents', 'tools', 'systemPrompt', 'skills', 'workspaceRegistry', 'sessionController', 'agentPresets', 'llm', 'agentDefaultModel', 'sessionQuery'];
+export const inject = ['webServer', 'agents', 'tools', 'systemPrompt', 'skills', 'workspaceRegistry', 'sessionController', 'agentPresets', 'llm', 'agentDefaultModel', 'sessionQuery'];
 export interface Config extends Partial<RuntimeConfig> {
   statePath?: string;
   skillsDirectory?: string;
@@ -111,7 +110,7 @@ function json(res: ServerResponse, code: number, value: unknown): void {
   res.end(JSON.stringify(value));
 }
 
-/** Run only after connection.admit: Desktop's authenticated proxy strips Origin.
+/** Runs after the official WebServer admits the request. Desktop's proxy strips Origin.
  * The custom write header requires a browser CORS preflight, which this API never grants.
  * An explicitly supplied Origin or Fetch Metadata must still pass the same-origin fence.
  */
@@ -183,20 +182,25 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     try { return Boolean(resolveTemporaryEmployeeMention(store.snapshot(), workspace.id, requestText)); }
     catch { return true; } // Known paused, invalid, or ambiguous roles must fail explicitly in prepare.
   };
+  const workflowTools = runtime.conversationToolDefinitions();
+  const workflowToolNames = workflowTools.map(tool => tool.name);
+  const employeeToolNames = runtime.conversationToolDefinitions(false).map(tool => tool.name);
   const disposeConversationRuntime = registerConversationWorkflowRuntime(ctx, {
     isDeliverySession,
-    tools: runtime.conversationToolDefinitions(),
+    tools: workflowTools,
     selectModel: (agent, turnKey, requestText) => {
       const workspace = workspaceForSession(agent.id);
       if (!workspace) return undefined;
       const state = store.snapshot();
       let configured;
       let consult = false;
+      let toolNames = employeeToolNames;
       if (conversationWorkflowsEnabled(workspace)) {
         const view = resolveConversationWorkflow(state, workspace.id, agent.id);
         if (!view.instanceId) return undefined;
         if (view.unavailableReason || !view.owner) throw new Error(view.unavailableReason ?? '请先选择当前流程负责人');
         configured = view.owner.modules.model;
+        toolNames = workflowToolNamesForOwner(workflowToolNames, state, view.owner);
       } else {
         const ticket = hasTemporaryEmployeeMentionMarker(requestText) ? mentionTickets.claim(agent.id, turnKey, requestText) : undefined;
         const temporary = ticket?.input ?? resolveTemporaryEmployeeMention(state, workspace.id, requestText);
@@ -220,7 +224,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
         ...(configured.reasoningEffort ? { reasoningEffort: ReasoningEffortId(configured.reasoningEffort) } : {}),
       };
       if (!model.provider || !model.model) throw new Error('DSH 尚未设置默认模型，请在“模型选择”中选择岗位模型');
-      return { model: { ...model, provider: model.provider, model: model.model }, ...(consult ? { toolPolicy: 'consult' as const } : {}) };
+      return { model: { ...model, provider: model.provider, model: model.model }, ...(consult ? { toolPolicy: 'consult' as const } : { toolNames }) };
     },
     ownsPendingTurn: (agent, requestText) => {
       const workspace = workspaceForSession(agent.id);
@@ -457,9 +461,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     }
   };
 
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: prefix, handler: async (req, res) => {
-    const admission = ctx.connection.admit(req);
-    if ('rejection' in admission) { json(res, admission.rejection, { error: admission.rejection === 401 ? '请先登录 Harness。' : '请求来源未获允许。' }); return; }
+  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: prefix, auth: 'required', handler: async (req, res) => {
     try { assertRequestOrigin(req, origins); } catch (error) { json(res, 403, { error: (error as Error).message }); return; }
     try {
       const url = new URL(req.url!, origins[0]);

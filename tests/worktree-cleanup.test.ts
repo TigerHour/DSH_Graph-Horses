@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const helper = fileURLToPath(new URL('../skills/worktree-cleanup/scripts/cleanup.mjs', import.meta.url));
@@ -15,6 +15,7 @@ function fixture(t: TestContext) {
   const repo = join(root, 'main repo'), worktree = join(root, 'task tree');
   mkdirSync(repo);
   git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'core.autocrlf', 'false');
   git(repo, 'config', 'user.email', 'worktree-test@example.invalid');
   git(repo, 'config', 'user.name', 'Worktree cleanup test');
   git(repo, 'config', 'core.hooksPath', join(root, 'no-hooks'));
@@ -53,7 +54,7 @@ test('cleanup removes a merged owned checkout and its dedicated Git metadata wit
   assert.equal(existsSync(f.worktree), false);
   assert.equal(existsSync(ready.value.gitDirectory), false);
   assert.equal(existsSync(record.record), false);
-  assert.equal(git(f.repo, 'worktree', 'list', '--porcelain').includes(f.worktree), false);
+  assert.equal(git(f.repo, 'worktree', 'list', '--porcelain').includes(f.worktree.split(sep).join('/')), false);
   assert.equal(readFileSync(join(f.repo, 'source.txt'), 'utf8'), 'accepted implementation\n');
   assert.equal(git(f.repo, 'rev-parse', 'task'), result.value.head, 'branch and history remain recoverable');
 });
@@ -108,7 +109,11 @@ test('an explicitly declared reproducible ignored dependency and build directory
   const f = fixture(t); f.create(['--disposable-dir', 'node_modules', '--disposable-dir', 'dist']);
   mkdirSync(join(f.worktree, 'node_modules', '.bin'), { recursive: true });
   writeFileSync(join(f.worktree, 'node_modules', 'tool.js'), 'generated dependency');
-  symlinkSync('../tool.js', join(f.worktree, 'node_modules', '.bin', 'tool'));
+  if (process.platform === 'win32') {
+    const toolDirectory = join(f.worktree, 'node_modules', 'tool');
+    mkdirSync(toolDirectory);
+    symlinkSync(toolDirectory, join(f.worktree, 'node_modules', '.bin', 'tool'), 'junction');
+  } else symlinkSync('../tool.js', join(f.worktree, 'node_modules', '.bin', 'tool'));
   mkdirSync(join(f.worktree, 'dist')); writeFileSync(join(f.worktree, 'dist', 'index.js'), 'generated output');
   const result = f.call('cleanup');
   assert.equal(result.exitCode, 0, JSON.stringify(result.value));
@@ -120,7 +125,8 @@ test('declared cache containing tracked files, an external symlink or a nested G
   const f = fixture(t); f.create(['--disposable-dir', 'node_modules']);
   mkdirSync(join(f.worktree, 'node_modules'));
   const external = join(f.root, 'unique-external.txt'); writeFileSync(external, 'outside data');
-  symlinkSync(external, join(f.worktree, 'node_modules', 'outside'));
+  if (process.platform === 'win32') symlinkSync(f.root, join(f.worktree, 'node_modules', 'outside'), 'junction');
+  else symlinkSync(external, join(f.worktree, 'node_modules', 'outside'));
   const linked = f.call('cleanup');
   assert.equal(linked.exitCode, 1); assert.match(linked.value.message, /越界符号链接/);
   assert.equal(readFileSync(external, 'utf8'), 'outside data');
@@ -155,7 +161,7 @@ test('main, unrelated, locked and symlinked worktrees cannot be removed through 
   git(f.repo, 'worktree', 'lock', f.worktree);
   assert.equal(f.call('cleanup').exitCode, 1);
   git(f.repo, 'worktree', 'unlock', f.worktree);
-  const alias = join(f.root, 'alias'); symlinkSync(f.worktree, alias);
+  const alias = join(f.root, 'alias'); symlinkSync(f.worktree, alias, process.platform === 'win32' ? 'junction' : 'dir');
   assert.equal(f.call('cleanup', [], f.base.map((value) => value === f.worktree ? alias : value)).exitCode, 1);
   assert.equal(existsSync(f.worktree), true); assert.equal(existsSync(f.repo), true);
 });

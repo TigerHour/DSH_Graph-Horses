@@ -393,11 +393,12 @@ export class WorkforceStore {
       state.runs.push(entry); return entry;
     });
   }
-  updateRun(id: string, patch: UpdateRunInput, options: MutationOptions = {}): Promise<WorkforceRun> {
-    patch = clone(patch); options = clone(options);
+  updateRun(id: string, input: UpdateRunInput | ((current: Readonly<WorkforceRun>) => UpdateRunInput), options: MutationOptions = {}): Promise<WorkforceRun> {
+    const update = typeof input === 'function' ? input : clone(input); options = clone(options);
     return this.mutate(options, state => {
       const run = required(state.runs, id, '工作'); checkVersion(run, options);
       invariant(!['succeeded', 'failed', 'cancelled'].includes(run.status), '已结束工作不能修改，请创建新的执行记录');
+      const patch = typeof update === 'function' ? update(run) : update;
       // Cancellation may commit while a provider is returning its last response.
       // Preserve that response, but never reopen work for a cancelled installation.
       if (patch.status && state.projectTeams?.some(team => team.status === 'cancelled' && team.members.some(member => member.employeeId === run.employeeId))) patch.status = 'cancelled';

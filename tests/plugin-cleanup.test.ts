@@ -7,6 +7,14 @@ import { basename, dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { applyPurge, planPurge, pluginName } from '../scripts/purge-profile.mjs';
 
+async function linkProtectedEntry(target: string, path: string) {
+  try { await symlink(target, path); }
+  catch (error) {
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    await symlink(dirname(target), path, 'junction');
+  }
+}
+
 const fixtureState = () => ({ schemaVersion: 1, revision: 0, templates: [], teams: [], projects: [], employees: [], memories: [], runs: [] });
 async function fixture() {
   const root = await mkdtemp(resolve(tmpdir(), 'graph-horses-cleanup-'));
@@ -98,11 +106,11 @@ test('knowledge cleanup rejects unowned roots, symlinks and hardlinked evidence'
     await writeFile(marker, JSON.stringify({ plugin: pluginName, schemaVersion: 1, rootPath: knowledge }));
     const target = resolve(f.root, 'shared.txt'); await writeFile(target, 'shared');
     const linkPath = resolve(knowledge, 'shared.txt');
-    await symlink(target, linkPath); await assert.rejects(planPurge({ home: f.home }), /知识库.*链接/);
+    await linkProtectedEntry(target, linkPath); await assert.rejects(planPurge({ home: f.home }), /知识库.*链接/);
     await rm(linkPath); await link(target, linkPath); await assert.rejects(planPurge({ home: f.home }), /知识库.*硬链接/);
     await rm(linkPath);
     const relocated = resolve(f.root, 'relocated'); await rm(knowledge, { recursive: true }); await mkdir(relocated);
-    await symlink(relocated, knowledge); await assert.rejects(planPurge({ home: f.home }), /知识库.*链接/);
+    await symlink(relocated, knowledge, 'junction'); await assert.rejects(planPurge({ home: f.home }), /知识库.*链接/);
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 
@@ -122,7 +130,7 @@ test('knowledge tree changes invalidate the entire purge before any configuratio
     await assert.rejects(applyPurge(nextPlan), /知识库.*改变/);
     assert.equal(await readFile(patchPath, 'utf8'), patch); await access(f.statePath);
     const linkedPlan = await planPurge({ home: f.home });
-    await rm(evidence); await symlink(resolve(f.statePath), evidence);
+    await rm(evidence); await linkProtectedEntry(resolve(f.statePath), evidence);
     await assert.rejects(applyPurge(linkedPlan), /知识库.*链接/);
     assert.equal(await readFile(patchPath, 'utf8'), patch); await access(f.statePath);
   } finally { await rm(f.root, { recursive: true, force: true }); }
@@ -138,7 +146,7 @@ test('knowledge writers, newly appeared roots and linked parent directories stop
     await assert.rejects(planPurge({ home: f.home }), /知识库仍被写入/);
     await rm(resolve(knowledge, '.write.lock'));
     const relocated = resolve(f.root, 'relocated-knowledge'); await mkdir(relocated);
-    await rm(dirname(knowledge), { recursive: true }); await symlink(relocated, dirname(knowledge));
+    await rm(dirname(knowledge), { recursive: true }); await symlink(relocated, dirname(knowledge), 'junction');
     await mkdir(resolve(relocated, basename(f.statePath)));
     await assert.rejects(planPurge({ home: f.home }), /知识库父目录是链接/);
   } finally { await rm(f.root, { recursive: true, force: true }); }
@@ -164,7 +172,7 @@ test('unsafe state files and stale plans are rejected before cleanup', async () 
     await writeFile(f.statePath, JSON.stringify({ ...fixtureState(), revision: 1 }));
     await assert.rejects(applyPurge(plan), /状态文件已改变/);
     await writeFile(f.statePath, '{"unrelated":true}'); await assert.rejects(planPurge({ home: f.home }), /不是本插件状态格式/);
-    await rm(f.statePath); const target = resolve(f.root, 'shared.json'); await writeFile(target, JSON.stringify(fixtureState())); await symlink(target, f.statePath);
+    await rm(f.statePath); const target = resolve(f.root, 'shared.json'); await writeFile(target, JSON.stringify(fixtureState())); await linkProtectedEntry(target, f.statePath);
     await assert.rejects(planPurge({ home: f.home }), /不是普通文件/); await rm(f.statePath); await link(target, f.statePath);
     await assert.rejects(planPurge({ home: f.home }), /硬链接/);
   } finally { await rm(f.root, { recursive: true, force: true }); }
@@ -257,7 +265,7 @@ test('default backup payload and marker symlinks or hardlinks are refused withou
       const path = member === 'payload' ? backup.path : backup.markerPath;
       const target = resolve(f.root, 'shared.json'); const bytes = await readFile(path);
       await writeFile(target, bytes); await rm(path);
-      if (linked === 'symlink') await symlink(target, path); else await link(target, path);
+      if (linked === 'symlink') await linkProtectedEntry(target, path); else await link(target, path);
       await assert.rejects(planPurge({ home: f.home }), /备份.*链接/);
       assert.deepEqual(await readFile(target), bytes); await access(f.statePath);
     } finally { await rm(f.root, { recursive: true, force: true }); }

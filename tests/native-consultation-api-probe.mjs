@@ -1,3 +1,4 @@
+import { harnessVersion } from '../integration/harness-baseline.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { Context } from '@deepseek-ai/cordis';
@@ -8,8 +9,8 @@ import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native';
-import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc';
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native';
+import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc';
 import SkillRegistry from '@deepseek-ai/dsh-skill';
 import SandboxedFileSystem from '@deepseek-ai/dsh-fs-sandbox';
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy';
@@ -31,13 +32,13 @@ const tool = name => ({ name, description: 'Offline non-mutating probe', paramet
   output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] }, execute: async () => 'OK' });
 const ctx = new Context(), adapter = new Offline(), handles = [];
 const report = { safety: 'Pure in-memory official Context/Agent/Session, offline adapter, synthetic tools/skills, no user profile/credentials/network.', versions: {}, native: [], ptc: {} };
-for (const pkg of ['dsh-agent', 'dsh-agent-loop', 'dsh-tools', 'dsh-tool-executor-native', 'dsh-tool-executor-ptc', 'dsh-tool-skill', 'dsh-system-prompt']) {
+for (const pkg of ['dsh-agent', 'dsh-agent-loop', 'dsh-tools', 'dsh-tool-registry-native', 'dsh-tool-registry-ptc', 'dsh-tool-skill', 'dsh-system-prompt']) {
   report.versions[pkg] = (await import(`@deepseek-ai/${pkg}/package.json`, { with: { type: 'json' } })).default.version;
-  assert.equal(report.versions[pkg], '0.2.2-rc.1', `${pkg} must come from the target official SDK`);
+  assert.equal(report.versions[pkg], harnessVersion, `${pkg} must come from the target official SDK`);
 }
 try {
   for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime]) await ctx.plugin(plugin);
-  await ctx.plugin(NativeToolExecutor);
+  await ctx.plugin(NativeToolRegistry);
   await ctx.plugin(SandboxPolicy, { mode: 'read-only', workspaceRoot: cwd });
   await ctx.plugin(SandboxedFileSystem);
   await ctx.plugin(WorkingDirectory, { defaultDirectory: cwd });
@@ -80,7 +81,7 @@ try {
   assert.ok(ctx.tools.get('skill', b), 'other native session tools are unaffected');
   const a2 = await send(a, 'consult-after-execute');
   assert.equal(a2.tools?.length ?? 0, 0);
-  assert.ok(a2.messages.some(message => message.source?.kind === 'skill-catalog' && message.source.entries.length === 0), 'official skill plugin publishes empty catalog update');
+  assert.deepEqual(a2.messages.filter(message => message.source?.kind === 'skill-catalog'), a1.messages.filter(message => message.source?.kind === 'skill-catalog'), 'the native registry restriction preserves the published catalog');
   await send(a, 'consult-second-turn');
   const aEventsBeforeResume = a.session.snapshotEvents();
   release();
@@ -93,23 +94,24 @@ try {
   const c = await create('synthetic-resident-probe-c', agentCtx => { freshRelease = agentCtx.tools.restrict({ allow: [] }); });
   const c1 = await send(c, 'consult-first-turn');
   assert.equal(c1.tools?.length ?? 0, 0);
-  assert.equal(c1.messages.filter(message => message.source?.kind === 'skill-catalog').length, 0, 'fresh consult omits catalog completely');
+  assert.equal(c1.messages.filter(message => message.source?.kind === 'skill-catalog').length, 1, 'the native skill provider publishes its catalog independently of tool visibility');
   await send(c, 'consult-second-fresh-turn');
   freshRelease();
   await send(c, 'execute-after-fresh-consult');
   const scoped = a.ctx.tools.register(tool('probe-own-layer'));
   const ownRelease = a.ctx.tools.restrict({ allow: [] });
-  assert.deepEqual(ctx.tools.schemas(a).map(tool => tool.name), ['probe-own-layer'], 'own scoped tools are exempt from inherited restriction');
-  report.ownLayerExemption = ctx.tools.schemas(a).map(tool => tool.name);
+  assert.deepEqual(ctx.tools.getAll(a).map(tool => tool.name), ['probe-own-layer'], 'own scoped tools are exempt from inherited restriction');
+  report.ownLayerExemption = ctx.tools.getAll(a).map(tool => tool.name);
   ownRelease(); scoped();
   // PTC is checked in a separate official Context below; no current-agent presentation is changed.
-  report.assertions = 'PASS: native consultation has no tool declarations and no first-turn catalog; Session identity/history/stream, restored capabilities, other-Session isolation and own-layer exemption are preserved. PTC transport and execution policy are reported separately.';
+  report.assertions = 'PASS: native restrictions hide tool declarations while the skill provider still publishes its catalog; Session identity/history/stream, restored capabilities, other-Session isolation and own-layer exemption are preserved. PTC transport and execution policy are reported separately.';
 } finally {
   for (const handle of handles.reverse()) await handle.dispose();
   await ctx.fiber.dispose();
 }
 const ptc = new Context();
 try {
+  await ptc.plugin(SessionProjectionRegistry);
   await ptc.plugin(SystemPrompt);
   let ptcExecuted = 0;
   ptc.provide('ptcRuntime', {
@@ -119,16 +121,16 @@ try {
     run: async request => {
       ptcExecuted++;
       assert.equal(request.program, 'SYNTHETIC_RESTORED', 'consultation must never reach the runtime');
-      return { value: 'RESTORED_EXECUTION', logs: [] };
+      return { output: [{ type: 'text', text: 'RESTORED_EXECUTION' }] };
     },
     release: async () => {},
   });
   await ptc.plugin(ToolRuntime);
-  await ptc.plugin(PtcToolExecutor);
+  await ptc.plugin(PtcToolRegistry);
   await ptc.plugin(SandboxPolicy, { mode: 'read-only', workspaceRoot: cwd });
   await ptc.plugin(SandboxedFileSystem);
   await ptc.plugin(WorkingDirectory, { defaultDirectory: cwd });
-  await ptc.plugin(LlmRuntime); await ptc.plugin(SessionStore); await ptc.plugin(SessionProjectionRegistry); await ptc.plugin(AgentRegistry); await ptc.plugin(AgentLoop, { agents: [] });
+  await ptc.plugin(LlmRuntime); await ptc.plugin(SessionStore); await ptc.plugin(AgentRegistry); await ptc.plugin(AgentLoop, { agents: [] });
   ptc.tools.register(tool('probe_ptc_native'));
   const ptcAdapter = new class extends LlmAdapter {
     requests = [];
@@ -150,8 +152,8 @@ try {
   const handle = await ptc.agents.create({ sessionId: SessionId('synthetic-ptc-probe'), agentOptions: { provider: 'offline-resident-probe', model: 'offline' } });
   const agent = handle.agent;
   const lift = agent.ctx.tools.restrict({ allow: [] });
-  report.ptc.restrictedSchemas = ptc.tools.schemas(agent).map(tool => tool.name);
-  assert.deepEqual(report.ptc.restrictedSchemas, [], 'registry schemas contain capabilities only; the executor owns reserved transport');
+  report.ptc.restrictedSchemas = ptc.tools.getAll(agent).map(tool => tool.name);
+  assert.deepEqual(report.ptc.restrictedSchemas, ['run_code'], 'the PTC root exposes only its program entry');
   const beforeConsult = await agent.ctx.systemPrompt.assemble({ scope: agent });
   report.ptc.restrictedExecutorSchemas = beforeConsult.tools.map(tool => tool.name);
   assert.deepEqual(report.ptc.restrictedExecutorSchemas, ['run_code'], 'PTC transport remains despite an empty capability registry');
@@ -190,10 +192,10 @@ try {
     signal: new AbortController().signal, agent,
   });
   assert.equal(restored.results[0].result.isError, false, JSON.stringify(restored));
-  assert.equal(restored.results[0].result.value.result, 'RESTORED_EXECUTION');
+  assert.deepEqual(restored.results[0].result.value.logs, ['RESTORED_EXECUTION']);
   assert.equal(ptcExecuted, 1, 'execution is restored only after consultation restrictions and guard are released');
   report.ptc.restoredExecutions = ptcExecuted;
-  report.ptc.conclusion = 'Public per-agent restrictions remove inherited capabilities and catalog discovery; the host-owned PTC executor retains run_code and its actual request header. A monotonic scoped guard denies stale or newly requested programs before execution. Releasing both policies restores the unchanged executor and actual execution in the same Agent/Session.';
+  report.ptc.conclusion = 'Public per-agent restrictions remove inherited tools; the host-owned PTC executor retains run_code and its actual request header. A monotonic scoped guard denies stale or newly requested programs before execution. Releasing both policies restores the unchanged executor and actual execution in the same Agent/Session.';
   await handle.dispose();
 } finally { await ptc.fiber.dispose(); }
 await mkdir(new URL('../artifacts/resident-chat/native-api/', import.meta.url), { recursive: true });

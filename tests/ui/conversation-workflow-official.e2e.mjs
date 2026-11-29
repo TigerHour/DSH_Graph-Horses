@@ -9,9 +9,9 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCliInstallation } from '../../integration/harness-baseline.mjs';
-import { authenticateWeb, redactWebAuth } from '../../integration/web-auth.mjs';
+import { redactWebAuth } from '../../integration/web-auth.mjs';
 import { installEmployeeSettingsFixture } from './employee-settings-offline.fixture.mjs';
-import { prepareOfficialPluginRuntime } from './official-plugin-runtime.mjs';
+import { prepareOfficialPluginRuntime, waitForWorkforceApi } from './official-plugin-runtime.mjs';
 import { switchDshLocale } from './locale-switch.checks.mjs';
 import { closeFixtureBrowser } from './browser-cleanup.mjs';
 
@@ -120,16 +120,11 @@ export function apply(ctx) { ctx.llm.registerAdapter(['employee-settings-fixture
   await writeFile(resolve(profile, 'cordis.patch.yml'), `- id: composable-workforce\n  config:\n    statePath: ${JSON.stringify(resolve(temp, 'state.json'))}\n- id: agent-default-model\n  config:\n    provider: employee-settings-fixture\n    model: native-default\n`);
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, [installation.entry, '--profile', 'web', '--port', String(port), '--no-open'], { cwd: temp,
-    env: { PATH: process.env.PATH, HOME: temp, USERPROFILE: temp, XDG_CONFIG_HOME: resolve(temp, 'config'), DSH_HOME: home,
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: temp, TMP: temp, HOME: temp, USERPROFILE: temp, XDG_CONFIG_HOME: resolve(temp, 'config'), DSH_HOME: home,
       DSH_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', NO_PROXY: '127.0.0.1,localhost', LANG: 'en_US.UTF-8', TERM: 'dumb' }, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log = (log + String(chunk)).slice(-60000); });
-  for (let i = 0; i < 240; i++) {
-    if (child.exitCode !== null) throw new Error(`Official host exited: ${redactWebAuth(log)}`);
-    if (!cookie) cookie = (await authenticateWeb(log, base).catch(() => undefined))?.cookie || '';
-    if (cookie && (await fetch(base + '/digital-workers/api/state', { headers: { Cookie: cookie }, signal: AbortSignal.timeout(1000) }).catch(() => undefined))?.ok) return base;
-    await delay(250);
-  }
-  throw new Error(`Official host readiness timeout: ${redactWebAuth(log)}`);
+  cookie = await waitForWorkforceApi(child, base, () => log);
+  return base;
 }
 try {
   await (async () => {
@@ -165,7 +160,7 @@ try {
   // The shipped sidebar intentionally hides never-used empty sessions. These real
   // native turns also prove workflow adoption preserves an existing history.
   for (const [id, label] of [[a, 'A'], [b, 'B']]) await rpc('session/prompt', { requestId: randomUUID(), sessionId: id, mode: 'queue', content: [{ type: 'text', text: 'WF_NATIVE_PREHISTORY_' + label + '_917' }] });
-  await expect.poll(async () => (await calls()).filter(request => request.model === 'native-default' && JSON.stringify(request.messages).includes('WF_NATIVE_PREHISTORY_')).length, { timeout: 20000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(async () => (await calls()).filter(request => request.model === 'native-default' && JSON.stringify(request.messages).includes('WF_NATIVE_PREHISTORY_')).length, { timeout: 90_000 }).toBeGreaterThanOrEqual(2);
   await delay(250);
   await rpc('session/rename', { sessionId: a, title: 'QA-工作流对话甲' }); await rpc('session/rename', { sessionId: b, title: 'QA-工作流对话乙' });
   browserServer = await chromium.launchServer({ headless: true, host: '127.0.0.1', ...(process.env.WORKFORCE_BROWSER_CHANNEL === 'bundled' ? { args: ['--enable-unsafe-swiftshader'] } : { channel: process.env.WORKFORCE_BROWSER_CHANNEL || 'chrome' }) });
@@ -1063,4 +1058,7 @@ try {
   if (page) await writeFile(resolve(artifacts, 'failure-page.txt'), redactWebAuth(await page.locator('body').innerText())).catch(() => {});
   await writeFile(resolve(artifacts, 'failure-report.json'), JSON.stringify({ checks, metrics, errors }, null, 2)).catch(() => {});
   console.error(redactWebAuth(error?.stack || String(error))); console.error(redactWebAuth(log.slice(-12000))); process.exitCode = 1;
-} finally { await closeFixtureBrowser({ page, browser, browserServer }); await stop(); await rm(temp, { recursive: true, force: true }); }
+} finally {
+  try { await closeFixtureBrowser({ page, browser, browserServer }); }
+  finally { await stop(); await rm(temp, { recursive: true, force: true, maxRetries: 5 }); }
+}

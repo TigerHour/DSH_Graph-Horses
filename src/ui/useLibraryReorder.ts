@@ -6,7 +6,7 @@ import './library-reorder.css';
 export function useLibraryReorder(ids: string[], disabled: boolean, onReorder: (ids: string[]) => Promise<unknown>) {
   const { t } = useI18n();
   const group = useId();
-  const pointer = useRef<{ id: string; x: number; y: number; moving: boolean }>();
+  const pointer = useRef<{ id: string; x: number; y: number; moving: boolean } | undefined>(undefined);
   const suppressClick = useRef(false);
   const committing = useRef(false);
   const [dragId, setDragId] = useState<string>();

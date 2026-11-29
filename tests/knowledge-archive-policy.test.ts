@@ -66,7 +66,12 @@ test('archive policies persist independently, validate CAS, and do not increment
   assert.deepEqual(await f.repository.updateArchivePolicy(space, { category: 'task-evidence', enabled: false, expectedVersion: 2 }), first);
   await assert.rejects(f.repository.updateArchivePolicy(space, { category: 'environment/constraint', enabled: false, expectedVersion: 1 }), { code: 'CONFLICT' });
   assert.equal((await f.repository.archivePolicy(space)).categories['environment/constraint'], true);
-  assert.equal((await lstat(join(f.root, 'templates/team/team/archive-policy.json'))).mode & 0o777, 0o600);
+  const privateFile = join(f.directory, 'private-reference');
+  await writeFile(privateFile, '', { mode: 0o600 });
+  // Windows reports DOS mode bits for files inheriting the directory's NTFS ACL.
+  const privateMode = (await lstat(privateFile)).mode & 0o777;
+  if (process.platform !== 'win32') assert.equal(privateMode, 0o600);
+  assert.equal((await lstat(join(f.root, 'templates/team/team/archive-policy.json'))).mode & 0o777, privateMode);
 });
 
 test('concurrent repository instances cannot overwrite a newer category switch', async t => {

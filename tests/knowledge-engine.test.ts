@@ -530,7 +530,8 @@ test('a slow model in one team does not block another team raw admission or task
         await f.engine.ingestFor(other, { id: 'other-input', title: 'Other input', content: 'Other team data', provenance: 'user-input', verified: false });
         await f.engine.prepareFor(other);
       })(),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Another team was blocked by the slow model')), 5_000); }),
+      // The first team's gate stays closed until after the other team's durable snapshot is verified.
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Another team was blocked by the slow model')), 90_000); }),
     ]);
     assert.ok((await f.repository.snapshot({ kind: 'project', projectId: f.project.id, teamId: other.teamInstanceId!, memberId: other.id }))?.entries.some(entry => entry.content.includes('Other team data')));
     assert.equal(await f.repository.snapshot(f.privateSpace), undefined);

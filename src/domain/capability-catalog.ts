@@ -27,7 +27,7 @@ export interface EmployeeCapabilityCatalog {
 }
 
 /** Display grouping only. This list never restricts native tool execution. */
-export const NATIVE_DEFAULT_TOOLS = ['read', 'read_image', 'write', 'edit', 'glob', 'grep', 'bash', 'pwsh', 'terminal', 'web_search', 'web_fetch', 'skill', 'todo_write', 'ask_user_question', 'present'] as const;
+export const NATIVE_DEFAULT_TOOLS = ['read', 'read_image', 'write', 'edit', 'apply_patch', 'glob', 'grep', 'bash', 'pwsh', 'terminal', 'web_search', 'web_fetch', 'skill', 'todo_write', 'ask_user_question', 'present'] as const;
 
 /** @deprecated Employee preferences are not grants; native DSH owns execution policy. */
 export function nativeToolEntitlement(id: string, _modules: EmployeeModules): boolean {

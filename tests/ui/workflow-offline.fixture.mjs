@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 export async function installWorkflowFixture(profile, root) {
   const directory = resolve(profile, 'node_modules/dsh-plugin-workflow-ui-fixture');
   await mkdir(directory, { recursive: true });
-  await symlink(resolve(root, 'node_modules'), resolve(directory, 'node_modules'), 'dir');
+  await symlink(resolve(root, 'node_modules'), resolve(directory, 'node_modules'), 'junction');
   await writeFile(resolve(directory, 'package.json'), JSON.stringify({ name: 'dsh-plugin-workflow-ui-fixture', type: 'module', main: 'index.js', dsh: { bundle: { patch: './cordis.patch.yml' } } }));
   await writeFile(resolve(directory, 'cordis.patch.yml'), '- insert:\n    - id: workflow-ui-fixture\n      name: dsh-plugin-workflow-ui-fixture\n');
   await writeFile(resolve(directory, 'index.js'), `

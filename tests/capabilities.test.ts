@@ -1,4 +1,4 @@
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native';
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -71,7 +71,7 @@ async function fixture(t: TestContext, steps: ConstructorParameters<typeof Scrip
   ctx.baseUrl = new URL('../', import.meta.url).href;
   if (presets) await ctx.plugin(Loader);
   await ctx.plugin(LlmRuntime); await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolExecutor);
+  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
   if (nativePolicy) {
     await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: projectRoot });
     await ctx.plugin(SandboxedFileSystem);
@@ -121,10 +121,10 @@ test('native reads follow the native filesystem provider rather than hidden empl
   const f = await fixture(t, [
     () => call('read', { file_path: 'README.md' }),
     () => call('read', { file_path: '../outside.txt' }),
-    () => call('read', { file_path: 'docs/alias.txt' }),
+    () => call('read', { file_path: 'docs/external/outside.txt' }),
     () => reply('done'),
   ]);
-  await mkdir(resolve(f.projectRoot, 'docs')); await symlink(resolve(f.root, 'outside.txt'), resolve(f.projectRoot, 'docs/alias.txt'));
+  await mkdir(resolve(f.projectRoot, 'docs')); await symlink(f.root, resolve(f.projectRoot, 'docs/external'), 'junction');
   const result = await f.run(); assert.equal(result.status, 'awaiting-review', result.error);
   assert.match(JSON.stringify(f.adapter.requests[1]), /NATIVE_READ_SENTINEL/);
   const later = JSON.stringify(f.adapter.requests.at(-1));
@@ -141,6 +141,20 @@ test('native edit records real delivery artifacts without an employee grant', as
   assert.equal(await readFile(resolve(f.projectRoot, 'README.md'), 'utf8'), 'NATIVE_READ_SENTINEL new text');
   assert.equal(result.artifacts.find(item => item.path === 'README.md')?.title, 'README.md');
   assert.equal(result.artifacts.find(item => item.path === 'README.md')?.content, 'NATIVE_READ_SENTINEL new text');
+});
+
+test('native apply_patch records committed file contents and drops a deleted file from the current delivery', async t => {
+  const patch = (...lines: string[]) => call('apply_patch', { input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') });
+  const f = await fixture(t, [
+    () => patch('*** Add File: first.md', '+first', '*** Add File: second.md', '+second'),
+    () => call('read', { file_path: 'first.md' }),
+    () => patch('*** Delete File: first.md'),
+    () => reply('done'),
+  ]);
+  const result = await f.run();
+  assert.equal(result.status, 'awaiting-review', result.error);
+  assert.deepEqual(result.artifacts.filter(item => item.path).map(item => [item.path, item.content]), [['second.md', 'second\n']]);
+  assert.equal(await readFile(resolve(f.projectRoot, 'second.md'), 'utf8'), 'second\n');
 });
 
 test('native edit retains distinct text snapshots for consecutive execution attempts', async t => {
@@ -246,7 +260,7 @@ test('employee execution inherits the official default preset including its inst
   await writeFile(resolve(f.root, 'skills/grill-with-docs/SKILL.md'), '---\nname: grill-with-docs\ndescription: Ask evidence-grounded questions\n---\nFILESYSTEM_SELECTED_SKILL_SENTINEL');
   f.modules.capabilities.skills = [{ id: 'grill-with-docs', name: 'grill-with-docs', description: 'Ask evidence-grounded questions' }];
   await f.store.updateEmployee(f.employee.id, { modules: f.modules });
-  assert(!f.ctx.tools.schemas().some(tool => tool.name === 'read'), 'Web-style host has no globally registered file tools');
+  assert(!f.ctx.tools.getAll().some(tool => tool.name === 'read'), 'Web-style host has no globally registered file tools');
   assert.equal((await f.ctx.agentPresets.resolve()).broken, undefined);
   const catalog = await listEmployeeCapabilities(f.ctx, { cwd: f.projectRoot });
   assert(catalog.skills.some(skill => skill.id === 'grill-with-docs'));
@@ -316,6 +330,6 @@ test('native pre-execute policy remains authoritative for employee tool calls', 
 });
 
 test('capability catalog contains sanitized diagnostics when a provider fails', async () => {
-  const ctx = { get: () => undefined, skills: { list: async () => { throw new Error('SECRET_CREDENTIAL_VALUE'); } }, tools: { schemas: () => [] } } as unknown as Context;
+  const ctx = { get: () => undefined, skills: { list: async () => { throw new Error('SECRET_CREDENTIAL_VALUE'); } }, tools: { getAll: () => [] } } as unknown as Context;
   await assert.rejects(listEmployeeCapabilities(ctx), error => { assert.match((error as Error).message, /能力目录/); assert.doesNotMatch((error as Error).message, /SECRET_CREDENTIAL_VALUE/); return true; });
 });

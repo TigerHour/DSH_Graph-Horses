@@ -11,7 +11,7 @@ export async function listEmployeeCapabilities(ctx: Context, options: SkillLooku
   try {
     lease = await ctx.get('agentPresets')?.acquireScope();
     const summaries = await ctx.skills.list({ ...options, scope: lease?.key });
-    const schemas = ctx.tools.schemas(lease?.key).filter(tool => !tool.name.startsWith('worker_'));
+    const schemas = ctx.tools.getAll(lease?.key).filter(tool => !tool.name.startsWith('worker_'));
     const shared = new Set<string>(NATIVE_DEFAULT_TOOLS);
     const tools = schemas.map(tool => ({ id: tool.name, description: tool.description, available: true }));
     const integrations = await listEmployeeIntegrations(ctx, schemas.map(tool => tool.name));

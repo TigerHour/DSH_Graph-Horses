@@ -58,10 +58,10 @@ async function startHarness() {
     await new Promise((done, reject) => execFile('tar', ['-xzf', uiArchive, '-C', packageDirectory, '--strip-components=1'], error => error ? reject(error) : done()));
     // Runtime peers and test dependencies are resolved from this checkout; the
     // actual plugin executable, iframe and GPL sources come from the archive.
-    await symlink(resolve(root, 'node_modules'), resolve(packageDirectory, 'node_modules'), 'dir');
+    await symlink(resolve(root, 'node_modules'), resolve(packageDirectory, 'node_modules'), 'junction');
     installedPluginRoot = packageDirectory;
     metrics.pluginArchive = { path: uiArchive, sha256: createHash('sha256').update(await readFile(uiArchive)).digest('hex') };
-  } else await symlink(root, packageDirectory, 'dir');
+  } else await symlink(root, packageDirectory, 'junction');
   const fixture = await installEmployeeSettingsFixture(profile, root);
   const { mcpServerPath } = fixture;
   llmCallsPath = fixture.llmCallsPath;

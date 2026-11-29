@@ -1,5 +1,5 @@
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native';
-import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc';
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native';
+import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer } from 'node:http';
@@ -61,7 +61,7 @@ function deferred<T = void>() {
   const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
   return { promise, resolve, reject };
 }
-async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0], deps: ConversationWorkflowRuntimeDependencies, options: { existing?: boolean; toolsMode?: 'native' | 'ptc'; inHistory?: boolean; nativeMaxTokens?: number; beforeRegister?: (agent: AgentHandle['agent'], ctx: Context) => void } = {}) {
+async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0], deps: ConversationWorkflowRuntimeDependencies & { offered?: string[] }, options: { existing?: boolean; toolsMode?: 'native' | 'ptc'; inHistory?: boolean; nativeMaxTokens?: number; beforeRegister?: (agent: AgentHandle['agent'], ctx: Context) => void } = {}) {
   const ctx = new Context();
   await ctx.plugin(LlmRuntime);
   await ctx.plugin(SessionStore);
@@ -72,11 +72,11 @@ async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0]
   if (options.toolsMode === 'ptc') ctx.provide('ptcRuntime', {
     language: 'typescript', isolation: 'process', programFormat: 'function-body', retainsState: false, executionInstructions: 'Fixture PTC runtime.',
     resolve: (request: { cwd?: string; timeoutMs?: number }) => ({ ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 1000 }),
-    run: async () => { ptcExecutions++; return { value: 'FIXTURE_PROGRAM_EXECUTED', logs: [] }; }, release: async () => {},
+    run: async () => { ptcExecutions++; return { value: 'FIXTURE_PROGRAM_EXECUTED', output: [] }; }, release: async () => {},
     sandboxMode: 'workspace-write', timeout: { defaultMs: 1000, maxMs: 1000 },
   } as never);
   await ctx.plugin(ToolRuntime);
-  await ctx.plugin(options.toolsMode === 'ptc' ? PtcToolExecutor : NativeToolExecutor);
+  await ctx.plugin(options.toolsMode === 'ptc' ? PtcToolRegistry : NativeToolRegistry);
   await ctx.plugin(AgentRegistry);
   await ctx.plugin(AgentLoop, { agents: [] });
   const adapter = new ScriptedAdapter(scripts, options.inHistory);
@@ -93,12 +93,15 @@ async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0]
   };
   if (options.existing) { await create(); options.beforeRegister?.(handle!.agent, ctx); }
   const dispose = registerConversationWorkflowRuntime(ctx, {
-    selectModel: () => ({ model: { provider: 'fixture', model: 'owner-one' } }),
     tools: ['workflow_fixture', 'partial_lease_tool', 'worker_memory_search', 'worker_memory_write'].map(name => tool(name)),
     readEvents: async (agent, signal) => {
       const observation = await ctx.sessionQuery.observeSession(agent.id, { signal, projectionMode: 'none' });
       try { return observation.events; } finally { observation[Symbol.dispose](); }
     }, ...deps,
+    selectModel: (...args) => {
+      const selection = deps.selectModel ? deps.selectModel(...args) : { model: { provider: 'fixture', model: 'owner-one' } };
+      return selection && { ...selection, toolNames: deps.offered ?? [] };
+    },
   });
   if (!options.existing) await create();
   const send = async (request: string) => {
@@ -136,7 +139,7 @@ for (const toolsMode of ['native', 'ptc'] as const) test(`light consultation den
     assert.equal(executed, 0, 'even an unsolicited or historical tool call is rejected');
     assert.equal(f.ptcExecutions(), 0, 'host PTC runtime is never reached by old or new consultation calls');
     assert.equal(f.adapter.requests.length, 2);
-    assert.ok(f.agent.ctx.tools.get('native_fixture', f.agent), 'restriction released at turn end');
+    assert.ok(f.agent.ctx.tools.get(toolsMode === 'ptc' ? 'run_code' : 'native_fixture', f.agent), 'root entry restored at turn end');
     consult = false;
     await f.send('NATIVE_FOLLOWUP');
     assert.equal(f.adapter.requests.length, 3);
@@ -163,7 +166,7 @@ test('first native request has frozen owner context and tools while complete nat
     },
     request => { assert.match(JSON.stringify(request), /fixture tool result/); return text('done'); },
   ], {
-    isDeliverySession: () => false,
+    offered: ['workflow_fixture'], isDeliverySession: () => false,
     prepare: async (_agent, key, request) => {
       prepared.push({ key, request });
       return lease('owner-one', { tools: [tool(undefined, async () => { toolCalls++; return 'fixture tool result'; })],
@@ -185,7 +188,7 @@ test('first native request has frozen owner context and tools while complete nat
     assert.equal(results.length, 1);
     assert.equal(results[0]![0]!.type, 'turn/start');
     assert.equal(results[0]!.at(-1)!.type, 'turn/end');
-    assert.equal(f.agent.ctx.tools.executable('workflow_fixture', f.agent), undefined, 'lease tool disappears on turn end');
+    assert.equal(f.agent.ctx.tools.get('workflow_fixture', f.agent), undefined, 'lease tool disappears on turn end');
     assert.ok(f.agent.session.snapshotEvents().some(event => event.type === 'assistant/message'));
   } finally { await f.cleanup(); }
 });
@@ -213,7 +216,7 @@ test('changing selection mid-turn keeps the owner frozen and None restores nativ
       return text('native done');
     },
   ], {
-    isDeliverySession: () => false,
+    offered: ['workflow_fixture'], isDeliverySession: () => false,
     selectModel: () => selected ? { model: { provider: 'fixture', model: selected } } : undefined,
     prepare: async () => { prepared++; return selected ? lease(selected, { tools: [tool()] }) : undefined; },
   });
@@ -294,14 +297,14 @@ test('a preparation failure ends the native turn without silently sending throug
 
 test('failed step authorization still finishes and releases the lease exactly once', async () => {
   let finished = 0; let disposed = 0;
-  const f = await fixture([], { isDeliverySession: () => false, prepare: async () => lease(undefined, {
+  const f = await fixture([], { offered: ['workflow_fixture'], isDeliverySession: () => false, prepare: async () => lease(undefined, {
     tools: [tool()], beforeStep: async () => { throw new Error('step authority revoked'); },
     finish: async () => { finished++; }, dispose: () => { disposed++; },
   }) });
   try {
     await f.send('revoked');
     assert.equal(f.adapter.requests.length, 0); assert.equal(finished, 1); assert.equal(disposed, 1);
-    assert.equal(f.agent.ctx.tools.executable('workflow_fixture', f.agent), undefined);
+    assert.equal(f.agent.ctx.tools.get('workflow_fixture', f.agent), undefined);
   } finally { await f.cleanup(); }
 });
 
@@ -312,7 +315,7 @@ test('native monotonic guards remain authoritative and lease guards can only fur
     request => { assert.match(JSON.stringify(request), /NATIVE_POLICY_DENIAL/); return text('denied'); },
     () => call('workflow_fixture'),
     request => { assert.match(JSON.stringify(request), /LEASE_POLICY_DENIAL/); return text('denied'); },
-  ], { isDeliverySession: () => false, prepare: async () => lease(undefined, {
+  ], { offered: ['workflow_fixture'], isDeliverySession: () => false, prepare: async () => lease(undefined, {
     tools: [tool(undefined, async () => { calls++; return 'never'; })],
     guard: () => mode === 'lease' ? 'LEASE_POLICY_DENIAL' : undefined,
   }) });
@@ -335,7 +338,7 @@ test('unloading cancels an owned turn, removes scoped tools, and preserves the h
       return text('unreachable');
     },
     request => { assert.equal(request.model, 'native-model'); return text('native after unload'); },
-  ], { isDeliverySession: () => false, prepare: async () => lease(undefined, {
+  ], { offered: ['workflow_fixture'], isDeliverySession: () => false, prepare: async () => lease(undefined, {
     tools: [tool()], finish: async () => { finished++; }, dispose: () => { disposed++; },
   }) });
   try {
@@ -343,7 +346,7 @@ test('unloading cancels an owned turn, removes scoped tools, and preserves the h
     await f.dispose(); await sending;
     assert.equal(finished, 1); assert.equal(disposed, 1);
     assert.equal(f.ctx.agents.get(f.agent.id), f.agent);
-    assert.equal(f.agent.ctx.tools.executable('workflow_fixture', f.agent), undefined);
+    assert.equal(f.agent.ctx.tools.get('workflow_fixture', f.agent), undefined);
     await f.send('plain after unload');
     assert.equal(f.adapter.requests.length, 2);
   } finally { await f.cleanup(); }
@@ -371,7 +374,7 @@ test('first PTC request retains the official run_code projection and includes th
     assert.match(JSON.stringify(request), /workflow_fixture/);
     assert.match(JSON.stringify(request), /WORKFLOW_OWNER_CONTEXT/);
     return text('schema inspection done');
-  }], { isDeliverySession: () => false, prepare: async () => { prepared++; return lease(undefined, { tools: [tool()] }); } }, { toolsMode: 'ptc' });
+  }], { offered: ['workflow_fixture'], isDeliverySession: () => false, prepare: async () => { prepared++; return lease(undefined, { tools: [tool()] }); } }, { toolsMode: 'ptc' });
   try {
     await f.send('PTC schema');
     assert.equal(prepared, 1); assert.equal(f.adapter.requests.length, 1);
@@ -417,7 +420,7 @@ test('a lease without an explicit output budget preserves the native request cap
 test('cancelling asynchronous preparation releases a returned lease without any model request', async () => {
   const entered = deferred(); const complete = deferred();
   let finished = 0; let disposed = 0;
-  const f = await fixture([], { isDeliverySession: () => false, prepare: async (_agent, _key, _request, signal) => {
+  const f = await fixture([], { offered: ['workflow_fixture'], isDeliverySession: () => false, prepare: async (_agent, _key, _request, signal) => {
     entered.resolve(); await complete.promise; assert.equal(signal?.aborted, true);
     return lease(undefined, { tools: [tool()], finish: async () => { finished++; }, dispose: () => { disposed++; } });
   } });
@@ -425,13 +428,13 @@ test('cancelling asynchronous preparation releases a returned lease without any 
     const sending = f.send('cancel preparation'); await entered.promise;
     f.agent.cancel({ kind: 'user' }); complete.resolve(); await sending;
     assert.equal(f.adapter.requests.length, 0); assert.equal(finished, 1); assert.equal(disposed, 1);
-    assert.equal(f.agent.ctx.tools.executable('workflow_fixture', f.agent), undefined);
+    assert.equal(f.agent.ctx.tools.get('workflow_fixture', f.agent), undefined);
   } finally { complete.resolve(); await f.cleanup(); }
 });
 
 test('a tool registration conflict preserves the native tool and releases earlier partial registrations', async () => {
   let finished = 0; let disposed = 0;
-  const f = await fixture([], { isDeliverySession: () => false, prepare: async () => lease(undefined, {
+  const f = await fixture([], { offered: ['partial_lease_tool'], isDeliverySession: () => false, prepare: async () => lease(undefined, {
     tools: [tool('partial_lease_tool'), tool('existing_native_tool')],
     finish: async () => { finished++; }, dispose: () => { disposed++; },
   }) });
@@ -439,7 +442,7 @@ test('a tool registration conflict preserves the native tool and releases earlie
   try {
     await f.send('conflicting tool');
     assert.equal(f.adapter.requests.length, 0); assert.equal(finished, 1); assert.equal(disposed, 1);
-    assert.equal(f.agent.ctx.tools.executable('partial_lease_tool', f.agent), undefined);
+    assert.equal(f.agent.ctx.tools.get('partial_lease_tool', f.agent), undefined);
     assert.ok(f.agent.ctx.tools.get('existing_native_tool', f.agent));
   } finally { removeNativeTool(); await f.cleanup(); }
 });
@@ -534,7 +537,7 @@ test('unchanged employee and knowledge definitions appear once and retain the pr
   const taskBody = 'STABLE_KNOWLEDGE_DEFINITION '.repeat(60);
   let policy = 'INITIAL_NATIVE_APPROVAL_POLICY';
   const f = await fixture([() => text('answer one'), () => text('answer two'), () => text('answer three')], {
-    isDeliverySession: () => false, prepare: async () => lease('owner-one', {
+    offered: ['workflow_fixture'], isDeliverySession: () => false, prepare: async () => lease('owner-one', {
       prompt: roleBody, taskContext: taskBody, contextKey: 'employee-version-one', tools: [tool()],
     }),
   }, { inHistory: true });
@@ -839,7 +842,7 @@ test('switching employee retires private A/B tool bodies while unchanged turns r
       title: 'Private evidence', content: `PRIVATE_${layer}_RETRIEVAL_BODY` }], { maxTokens: 1000, ...(layer === 'A' ? { reason: 'verify' as const } : {}) });
     const f = await fixture([() => call('worker_memory_search'), () => call('native_lookup'), () => text('Public delivered answer'),
       () => text('Same owner answer'), () => text('New owner answer')], {
-      isDeliverySession: () => false, selectModel: () => ({ model: { provider: 'fixture', model: 'same-model' } }), prepare: async () => lease('same-model', { prompt: selected, contextKey: selected,
+      offered: ['worker_memory_search'], isDeliverySession: () => false, selectModel: () => ({ model: { provider: 'fixture', model: 'same-model' } }), prepare: async () => lease('same-model', { prompt: selected, contextKey: selected,
         taskContext: 'UNCHANGED_KNOWLEDGE_ENTRY', tools: [tool('worker_memory_search', async () => JSON.stringify(packet))] }),
     });
     try {
@@ -865,7 +868,7 @@ test('knowledge replacement and None retire owned memory results inside the next
   for (const boundary of ['knowledge-change', 'none'] as const) {
     let enabled = true; let knowledge = 'KNOWLEDGE_VERSION_ONE';
     const f = await fixture([() => call('worker_memory_write'), () => text('Delivered answer'), () => text('After boundary')], {
-      isDeliverySession: () => false, selectModel: () => enabled ? { model: { provider: 'fixture', model: 'same-model' } } : undefined, prepare: async () => enabled ? lease('same-model', { prompt: 'SAME_EMPLOYEE', contextKey: 'same-employee',
+      offered: ['worker_memory_write'], isDeliverySession: () => false, selectModel: () => enabled ? { model: { provider: 'fixture', model: 'same-model' } } : undefined, prepare: async () => enabled ? lease('same-model', { prompt: 'SAME_EMPLOYEE', contextKey: 'same-employee',
         taskContext: knowledge, tools: [tool('worker_memory_write', async () => JSON.stringify({ id: 'memory-one', content: 'PRIVATE_MEMORY_WRITE_RESULT' }))] }) : undefined,
     });
     try {
@@ -884,7 +887,7 @@ test('memory retirement survives official V4 persistence restore for real-turn N
   for (const boundary of ['none', 'idle-none', 'unload'] as const) {
     let enabled = true;
     const f = await fixture([() => call('worker_memory_search'), () => text('ORIGINAL_DELIVERED_ANSWER'), () => text('native continuation')], {
-      isDeliverySession: () => false, selectModel: () => enabled ? { model: { provider: 'fixture', model: 'same-model' } } : undefined, prepare: async () => enabled ? lease('same-model', { prompt: 'RETIRING_EMPLOYEE',
+      offered: ['worker_memory_search'], isDeliverySession: () => false, selectModel: () => enabled ? { model: { provider: 'fixture', model: 'same-model' } } : undefined, prepare: async () => enabled ? lease('same-model', { prompt: 'RETIRING_EMPLOYEE',
         taskContext: 'RETIRING_C_KNOWLEDGE', tools: [tool('worker_memory_search', async () => 'RETAINED_PRIVATE_MEMORY_RESULT')] }) : undefined,
     });
     try {
@@ -929,7 +932,7 @@ test('stream observation receives native chunks unchanged and an observer failur
 test('official DeepSeek wire serialization preserves the native prefix and formats task data without cache-control inventions', async () => {
   let selected = true;
   const f = await fixture([() => text('first wire answer'), () => text('second wire answer'), () => text('native wire answer')], {
-    isDeliverySession: () => false, selectModel: () => selected ? { model: { provider: 'fixture', model: 'owner-one' } } : undefined, prepare: async () => selected ? lease('owner-one', {
+    offered: ['workflow_fixture'], isDeliverySession: () => false, selectModel: () => selected ? { model: { provider: 'fixture', model: 'owner-one' } } : undefined, prepare: async () => selected ? lease('owner-one', {
       prompt: 'WIRE_EMPLOYEE_DEFINITION', taskContext: 'WIRE_TASK_DATA', contextKey: 'wire-stable-owner', tools: [tool()],
     }) : undefined,
   }, { inHistory: true });
@@ -999,7 +1002,7 @@ for (const kind of ['marker', 'reserved-text'] as const) test(`a new temporary o
   const marker = `<graph-horses-employee:${'b'.repeat(32)}>`;
   const late = kind === 'marker' ? `${marker} DIFFERENT_EMPLOYEE_REQUEST` : '@reserved-employee DIFFERENT_EMPLOYEE_REQUEST';
   const f = await fixture([async () => { entered.resolve(); await complete.promise; return call('workflow_fixture'); }], {
-    isDeliverySession: () => false,
+    offered: ['workflow_fixture'], isDeliverySession: () => false,
     isTemporaryEmployeeRequest: (_agent, request) => kind === 'reserved-text' && request === late,
     selectModel: () => ({ model: { provider: 'fixture', model: 'same-model' } }), prepare: async () => lease('same-model', { tools: [tool()] }),
   });
@@ -1043,7 +1046,7 @@ test('a queued owner change captures its route before a previous asynchronous se
     request => { models.push(request.model); return text('second done'); },
     request => { models.push(request.model); return text('native done'); },
   ], {
-    isDeliverySession: () => false,
+    offered: ['workflow_fixture'], isDeliverySession: () => false,
     selectModel: () => selected ? { model: { provider: 'fixture', model: selected } } : undefined,
     prepare: async () => selected ? lease(selected, { tools: [tool()], finish: async () => {
       if (selected === 'first-owner') { settling.resolve(); await release.promise; }
@@ -1063,15 +1066,15 @@ test('a queued owner change captures its route before a previous asynchronous se
 });
 
 test('each owner step budgets the current official conditional tool admission instead of the first assembly', async () => {
-  let available = false;
+  let enableTool: () => void;
   const admitted: string[][] = [];
   const f = await fixture([
-    () => { available = true; return call('workflow_fixture'); },
+    () => { enableTool(); return call('workflow_fixture'); },
     () => text('conditional tools refreshed'),
   ], {
-    isDeliverySession: () => false,
+    offered: ['workflow_fixture'], isDeliverySession: () => false,
     prepare: async () => lease(undefined, { tools: [tool()], beforeStep: async step => { admitted.push(step.assembly!.tools.map(tool => tool.name)); } }),
-  }, { existing: true, beforeRegister: (_agent, ctx) => { ctx.tools.register(tool('native_later'), { when: () => available }); } });
+  }, { existing: true, beforeRegister: (_agent, ctx) => { enableTool = () => { ctx.tools.register(tool('native_later')); }; } });
   try {
     await f.send('resolve tools per native step');
     assert.equal(f.adapter.requests.length, 2);
@@ -1089,7 +1092,7 @@ test('a native model selection made during an owned turn waits until None while 
     request => { assert.equal(request.model, 'owner-one'); assert.equal(request.reasoningEffort, undefined); return text('owner finished'); },
     request => { assert.equal(request.model, 'native-updated'); assert.equal(request.reasoningEffort, ReasoningEffortId('high')); return text('native selection restored'); },
   ], {
-    isDeliverySession: () => false,
+    offered: ['workflow_fixture'], isDeliverySession: () => false,
     selectModel: () => owned ? { model: { provider: 'fixture', model: 'owner-one' } } : undefined,
     prepare: async () => owned ? lease(undefined, { tools: [tool()] }) : undefined,
   });

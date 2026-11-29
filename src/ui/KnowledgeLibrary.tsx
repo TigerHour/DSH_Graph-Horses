@@ -60,11 +60,11 @@ export function KnowledgeLibrary({ client, target, onSourceRemoved, employeeVers
   const fileInput = useRef<HTMLInputElement>(null);
   const key = targetKey(target);
   const context = useMemo(() => ({}), [client, key]);
-  const currentContext = useRef<object>(); currentContext.current = context;
+  const currentContext = useRef<object | undefined>(undefined); currentContext.current = context;
   const view = loaded?.context === context ? loaded.view : undefined;
   const setView = (next: KnowledgeLibraryView) => setLoaded({ context, view: next });
   const latestRead = useRef(0);
-  const operation = useRef<object>();
+  const operation = useRef<object | undefined>(undefined);
 
   useEffect(() => {
     currentContext.current = context;

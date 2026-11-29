@@ -14,6 +14,8 @@ assert.ok(process.env.DSH_UPGRADE_FROM_MANIFEST, 'Provide the official previous 
 assert.ok(process.env.DSH_UPGRADE_FROM_ARCHIVE, 'Provide the previous public plugin archive');
 const previous = resolve(process.env.DSH_UPGRADE_FROM_MANIFEST);
 const oldArchive = resolve(process.env.DSH_UPGRADE_FROM_ARCHIVE);
+const oldHash = createHash('sha256').update(await readFile(oldArchive)).digest('hex');
+assert.equal(oldHash, '157a4e7e6ae38d5faa9b1e6d624bab59cfc501d7b865f2c84fc83979d497e22e', 'Use the verified 0.2.2 archive');
 const current = await resolveCliInstallation(root);
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const archive = resolve(process.argv[2] || `artifacts/dsh-plugin-composable-workforce-${pkg.version}.tgz`);
@@ -29,7 +31,7 @@ async function cli(manifest, ...args) {
   assert.equal(await new Promise((done, reject) => { proc.once('exit', done); proc.once('error', reject); }), 0, redactWebAuth(log));
 }
 async function stop() {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise(done => child.once('exit', done)); child.kill('SIGTERM'); await exited;
 }
 async function start(manifest) {
@@ -38,7 +40,7 @@ async function start(manifest) {
   const base = `http://127.0.0.1:${port}`; let log = '', cookie;
   child = spawn(process.execPath, [cliEntry(manifest), '--profile', 'web', '--port', String(port), '--no-open'], { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log = (log + chunk).slice(-40000); });
-  for (let attempt = 0; attempt < 240; attempt++) {
+  for (let attempt = 0; attempt < 720; attempt++) {
     assert.equal(child.exitCode, null, redactWebAuth(log));
     cookie ||= (await authenticateWeb(log, base).catch(() => undefined))?.cookie;
     if (cookie) {
@@ -47,10 +49,10 @@ async function start(manifest) {
     }
     await new Promise(done => setTimeout(done, 250));
   }
-  throw Error(redactWebAuth(log));
+  throw Error('Previous or upgraded host did not serve the authenticated state route. ' + redactWebAuth(log));
 }
 try {
-  assert.equal(JSON.parse(await readFile(previous, 'utf8')).version, '0.2.1-rc.3');
+  assert.equal(JSON.parse(await readFile(previous, 'utf8')).version, '0.2.2-rc.1');
   const args = ['--config.auto-install-peers=false', '--config.strict-peer-dependencies=false', '--ignore-scripts'];
   await cli(previous, 'plugin', '--profile', 'web', 'add', oldArchive, ...args);
   let connection = await start(previous);
@@ -67,7 +69,7 @@ try {
   const bundles = JSON.parse(await readFile(profilePath, 'utf8')).dsh.profile.bundles;
   await cli(current.manifest, 'plugin', '--profile', 'web', 'add', archive, ...args);
   assert.deepEqual(await readFile(statePath), before, 'Installing a new archive must not rewrite user state');
-  checks.push('official upgrade replaces 0.2.1/plugin.5 without rewriting user state');
+  checks.push('official upgrade replaces 0.2.2 without rewriting user state');
   connection = await start(current.manifest);
   const saved = connection.state.templates.find(item => item.id === template.id);
   assert.equal(saved.name, 'UPGRADE_CUSTOM_ROLE');
@@ -84,8 +86,8 @@ try {
   assert.ok(result.ok); assert.equal((await result.json()).result.ok, true);
   checks.push('native session-list RPC remains functional after upgrade');
   await stop();
-  const report = { archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), previousArchiveSha256: createHash('sha256').update(await readFile(oldArchive)).digest('hex'), from: { plugin: '0.2.1', dsh: '0.2.1-rc.3' }, to: { plugin: pkg.version, dsh: harnessVersion }, checks };
-  const output = resolve(root, 'artifacts/compatibility-2026-11-06/upgrade'); await mkdir(output, { recursive: true });
+  const report = { archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), previousArchiveSha256: oldHash, from: { plugin: '0.2.2', dsh: '0.2.2-rc.1' }, to: { plugin: pkg.version, dsh: harnessVersion }, checks };
+  const output = resolve(root, `artifacts/compatibility-${harnessVersion}/upgrade`); await mkdir(output, { recursive: true });
   await writeFile(resolve(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));
 } finally { await stop(); }

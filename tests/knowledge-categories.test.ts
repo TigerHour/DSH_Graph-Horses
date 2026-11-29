@@ -134,7 +134,7 @@ test('category projections reject linked folders and disabled write guards', asy
   await repo.ensure(space);
   const path = join(repo.rootPath, 'templates/category-fixture/employees/employee/分类目录/专业知识');
   await rm(path, { recursive: true });
-  await symlink(directory, path, 'dir');
+  await symlink(directory, path, 'junction');
   await assert.rejects(repo.syncCategoryDirectories(space), /Symbolic links/);
   await assert.rejects(repo.syncCategoryDirectories(space, () => false), { code: 'KNOWLEDGE_WRITE_DISABLED' });
 });

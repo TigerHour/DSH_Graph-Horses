@@ -9,7 +9,7 @@ import { installModelSelection, type Agent, type AgentHandle, type ModelSelectio
 import { createUserMessage, expandAssistantStream, ReasoningEffortId, type StreamChunk, type TokenUsage } from '@deepseek-ai/dsh-llm';
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session';
 import { renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt';
-import { validateJsonSchemaValue, type JsonSchemaNode, type ToolDefinition, type ToolRunContext, type ToolExecution } from '@deepseek-ai/dsh-tools';
+import { projectToolSchema, validateJsonSchemaValue, type JsonSchemaNode, type ToolDefinition, type ToolRunContext, type ToolExecution } from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-working-directory';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 import type {} from '@deepseek-ai/dsh-agent-default-model';
@@ -18,7 +18,7 @@ import { buildEmployeePrompt, buildEmployeeConsultationPrompt } from '../domain/
 import { CONFIRMED_ITEMS_FILE_SUFFIX, CONFIRMED_ITEMS_MEDIA_TYPE } from '../domain/confirmed-items.js';
 import { projectTeamKnowledgeEnabled } from '../domain/project-team.js';
 import type { WorkforceStore } from '../domain/store.js';
-import type { CreateRunInput, ProjectEmployee, RunActivity, RunArtifact, RunUsage, WorkforceRun, PermissionsModule } from '../domain/types.js';
+import type { CreateRunInput, ProjectEmployee, RunActivity, RunArtifact, RunUsage, WorkforceRun, WorkforceState, PermissionsModule } from '../domain/types.js';
 import { resolveEmployeeSkill, type EmployeeSkill } from './skills.js';
 
 import { applyNativeEmployeeContext, readNativeEmployeeContext } from './employee-preset.js';
@@ -51,7 +51,18 @@ type LiveRun = { handle?: AgentHandle; externalAgent?: Agent; externalEvents?: S
   promise: Promise<void>; controller: AbortController; rootId: string; steps: number; timedOut?: boolean; usedMemory?: boolean; knowledgeLimits?: ContextLimits; overview?: ContextPacket; activityStage?: RunActivity['stage'] };
 
 /** Project business services supplement the inherited native tool catalogue. */
-export const WORKER_TOOLS = ['worker_memory_search', 'worker_memory_write', 'worker_delegate'] as const;
+const MEMORY_TOOLS = ['worker_memory_search', 'worker_memory_write'] as const;
+export const WORKER_TOOLS = [...MEMORY_TOOLS, 'worker_delegate'] as const;
+
+function isMemoryTool(name: string): boolean {
+  return MEMORY_TOOLS.some(tool => tool === name);
+}
+
+/** Match the root workflow owner's knowledge authorization before DSH snapshots its first tool step. */
+export function workflowToolNamesForOwner(names: string[], state: WorkforceState, owner: ProjectEmployee): string[] {
+  return projectTeamKnowledgeEnabled(state, owner) ? names : names.filter(name => !isMemoryTool(name));
+}
+
 const PROJECT_SOURCE_PATHS: PermissionsModule = { allowedTools: [], readPaths: ['**'], writePaths: ['**'], allowShell: true, allowNetwork: true };
 
 function within(root: string, path: string): boolean {
@@ -416,7 +427,7 @@ export class WorkforceRuntime {
           }
           const assemblyText = proposed.assembly ? `${renderPrompt(proposed.assembly)}\n${renderContextSnapshot(proposed.assembly)}` : prompt;
           const surface = compactKnowledgeSurface(agent.session, ownedLive.overview, limits, { events: agent.session.snapshotEvents(), systemText: assemblyText,
-            tools: proposed.assembly?.tools ?? agent.ctx.tools.schemas(agent), pendingMessages: proposed.messages, outputReserve, nativeContextManagement: true,
+            tools: proposed.assembly?.tools ?? agent.ctx.tools.getAll(agent).map(tool => projectToolSchema(tool, false)), pendingMessages: proposed.messages, outputReserve, nativeContextManagement: true,
             ...(contextWindow === undefined ? {} : { contextWindow }) });
           this.checkRunLimits(ownedRun.id, ++ownedLive.steps, surface.requestTokens, outputReserve);
           await this.updateActivity(ownedRun.id, 'requesting');
@@ -430,7 +441,7 @@ export class WorkforceRuntime {
           } catch (error) { return (error as Error).message; }
         },
         afterTool: async (execution, result) => {
-          if (!result.isError && ['write', 'edit', 'present'].includes(execution.name)) await this.recordNativeArtifacts(ownedRun, execution, result.value);
+          if (!result.isError && ['write', 'edit', 'apply_patch', 'present'].includes(execution.name)) await this.recordNativeArtifacts(ownedRun, execution, result.value);
         },
         finish: events => finishing ??= (async () => {
           try {
@@ -609,7 +620,7 @@ export class WorkforceRuntime {
 
   private assertTool(run: WorkforceRun, name: string): ProjectEmployee[] {
     const authorities = this.authorities(run);
-    if (['worker_memory_search', 'worker_memory_write'].includes(name) && !this.memoryEnabled(run)) throw new Error('资料管理员已关闭，当前团队不读取或写入长期记忆');
+    if (isMemoryTool(name) && !this.memoryEnabled(run)) throw new Error('资料管理员已关闭，当前团队不读取或写入长期记忆');
     return authorities;
   }
 
@@ -824,7 +835,7 @@ export class WorkforceRuntime {
           // Native runtime context includes the current sandbox, approval and skill catalogue.
           installModelSelection(agentCtx);
           for (const tool of this.createTools(run)) agentCtx.tools.register(tool);
-          if (!agentCtx.tools.get('skill', agent)) {
+          if (!agentCtx.tools.get('skill', agent) && !agentCtx.tools.get('run_code', agent)) {
             agentCtx.tools.register(this.createSkillTool(run));
             const registry = agentCtx.get('skills');
             if (registry) {
@@ -836,7 +847,7 @@ export class WorkforceRuntime {
             this.assertTool(run, exec.name);
             await this.updateActivity(run.id, 'tools');
             const result = await next();
-            if (!result.isError && ['write', 'edit', 'present'].includes(exec.name)) await this.recordNativeArtifacts(run, exec, result.value);
+            if (!result.isError && ['write', 'edit', 'apply_patch', 'present'].includes(exec.name)) await this.recordNativeArtifacts(run, exec, result.value);
             return result;
           });
           agentCtx.on('agent/assistant-stream', ({ frame }) => {
@@ -858,7 +869,7 @@ export class WorkforceRuntime {
             }
             for (const scope of injectedMemoryScopes) if (!currentAuthorities.every(authority => authority.modules.knowledge[scope === 'project' ? 'projectMemory' : 'employeeMemory'])) throw new Error('已注入记忆的读取权限已撤销，停止后续模型请求；请重新创建工作单');
             const surface = compactKnowledgeSurface(agent.session, live.overview, limits, {
-              events: contextEvents, systemText: `${prompt}\n\n${taskContext}`, tools: agentCtx.tools.schemas(agent), pendingMessages: payload.messages,
+              events: contextEvents, systemText: `${prompt}\n\n${taskContext}`, tools: agentCtx.tools.getAll(agent).map(tool => projectToolSchema(tool, false)), pendingMessages: payload.messages,
               outputReserve,
               ...(contextWindow === undefined ? {} : { contextWindow }),
             });
@@ -927,25 +938,43 @@ export class WorkforceRuntime {
   /** Record real native writes/presentations before the tool settles, not from model prose. */
   private async recordNativeArtifacts(run: WorkforceRun, exec: Pick<ToolExecution, 'name' | 'arguments'>, value: unknown): Promise<void> {
     const args = exec.arguments as Record<string, unknown>;
-    const files = exec.name === 'present' ? args.files as Array<{ path: string; description?: string }> : [{ path: args.file_path as string }];
-    const root = await realpath(this.projectRoot(run)), current = this.requireRun(run.id);
-    const artifacts = [...current.artifacts];
+    const result = value as { after?: string; operations?: Array<{
+      status: string; changes?: Array<{ path: string; after: string | null }>;
+    }> } | undefined;
+    // Patch commit reports may contain completed changes before a later operation fails.
+    const files: Array<{ path: string; description?: string; after?: string | null }> =
+      exec.name === 'apply_patch' ? (result?.operations ?? []).flatMap(operation =>
+        operation.status === 'completed' || operation.status === 'failed' ? operation.changes ?? [] : [])
+      : exec.name === 'present' ? args.files as Array<{ path: string; description?: string }>
+      : [{ path: args.file_path as string, after: result?.after }];
+    const root = await realpath(this.projectRoot(run));
+    const changes = new Map<string, Omit<RunArtifact, 'id' | 'title'> & { title?: string } | null>();
     for (const file of files) {
-      const requested = resolve(this.projectRoot(run), file.path);
+      const requested = resolve(root, file.path);
       const target = await realpath(requested).catch(() => requested);
-      // Native full access may operate elsewhere; only project files are project deliverables.
       if (!within(root, target) || target === root) continue;
-      const local = relative(root, target).split(sep).join('/');
-      const index = artifacts.findIndex(artifact => artifact.path === local);
-      // Official write/edit canonical values include the actual provider's
-      // completed `after` text. Prefer that exact operation result over a
-      // later filesystem read that another task may already have changed.
-      const after = exec.name !== 'present' && value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>).after : undefined;
-      const snapshot = typeof after === 'string' ? this.textArtifactSnapshot(local, Buffer.from(after, 'utf8')) : await this.snapshotArtifact(run, local);
-      const artifact = { id: index >= 0 ? artifacts[index]!.id : randomUUID(), path: local, title: file.description || (index >= 0 ? artifacts[index]!.title : local), ...snapshot };
-      if (index >= 0) artifacts[index] = artifact; else artifacts.push(artifact);
+      const path = relative(root, target).split(sep).join('/');
+      if (file.after === null) { changes.set(path, null); continue; }
+      const snapshot = typeof file.after === 'string'
+        ? this.textArtifactSnapshot(path, Buffer.from(file.after, 'utf8'))
+        : await this.snapshotArtifact(run, path);
+      changes.set(path, { path, title: file.description, ...snapshot });
     }
-    await this.store.updateRun(run.id, { artifacts });
+    if (!changes.size) return;
+    await this.store.updateRun(run.id, current => {
+      const artifacts = [...current.artifacts];
+      for (const [path, change] of changes) {
+        const index = artifacts.findIndex(artifact => artifact.path === path);
+        if (!change) {
+          if (index >= 0) artifacts.splice(index, 1);
+          continue;
+        }
+        const previous = artifacts[index];
+        const next = { ...change, id: previous?.id ?? randomUUID(), title: change.title ?? previous?.title ?? path };
+        if (previous) artifacts[index] = next; else artifacts.push(next);
+      }
+      return { artifacts };
+    });
   }
 
   private textArtifactSnapshot(local: string, bytes: Uint8Array): Pick<RunArtifact, 'content' | 'mediaType'> {
@@ -1006,9 +1035,9 @@ export class WorkforceRuntime {
   }
 
   /** Stable schemas registered before native step admission; only an active lease supplies execution. */
-  conversationToolDefinitions(): ToolDefinition[] {
+  conversationToolDefinitions(includeWorkflow = true): ToolDefinition[] {
     const unbound = (): never => { throw new Error('业务工具尚未获得本轮授权'); };
-    return [...this.createTools(unbound), ...this.createConversationTools(unbound, unbound), this.createSkillTool(unbound)];
+    return [...this.createTools(unbound), ...(includeWorkflow ? this.createConversationTools(unbound, unbound) : []), this.createSkillTool(unbound)];
   }
 
   private createConversationTools(owner: WorkforceRun | (() => WorkforceRun), workflow: ConversationWorkflowView | (() => ConversationWorkflowView)): ToolDefinition[] {

@@ -137,7 +137,7 @@ test('default scope governs visible MCP tools and catalog leases release on both
     loader: loader(mcp('docs')),
     agentPresets: { defaultId: 'default', readDocument: async () => ({ content: '[]' }), acquireScope: async () => ({ key: scope, [Symbol.asyncDispose]: async () => { disposed++; } }) },
     skills: { list: async (options: { scope: unknown }) => { assert.equal(options.scope, scope); if (fail) throw new Error('SECRET_FAILURE'); return []; } },
-    tools: { schemas: (given: unknown) => { assert.equal(given, scope); return [{ name: 'mcp__docs__search', description: 'Search' }]; } },
+    tools: { getAll: (given: unknown) => { assert.equal(given, scope); return [{ name: 'mcp__docs__search', description: 'Search' }]; } },
   });
   const result = await listEmployeeCapabilities(ctx);
   assert.equal(result.mcps[0]!.available, true);

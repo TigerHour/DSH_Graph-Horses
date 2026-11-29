@@ -1,4 +1,4 @@
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native';
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -69,7 +69,7 @@ async function fixture(adapter: ScriptedAdapter, config: ConstructorParameters<t
   await ctx.plugin(SessionStore);
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt);
-  await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolExecutor);
+  await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
   await ctx.plugin(AgentRegistry);
   await ctx.plugin(AgentLoop, { agents: [] });
   ctx.llm.registerAdapter(['fixture'], adapter);
@@ -245,7 +245,7 @@ test('path grants intersect and reject traversal and symlink escapes', async () 
   assert(matchesPath('README.md', '**/*.md'));
   await resolveProjectPath(root, 'docs/file.md', [grant], 'read');
   await assert.rejects(resolveProjectPath(root, '../secret', [grant], 'read'), /项目范围/);
-  await symlink(tmpdir(), resolve(root, 'docs/alias'));
+  await symlink(tmpdir(), resolve(root, 'docs/alias'), 'junction');
   await assert.rejects(resolveProjectPath(root, 'docs/alias/secret', [grant], 'write'), /符号链接/);
   await assert.rejects(resolveProjectPath(root, 'docs/file.md', [grant, { ...grant, readPaths: [] }], 'read'), /授权/);
 });

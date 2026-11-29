@@ -19,7 +19,7 @@ export function TeamOrgChart({ members, templates, selectedMemberId, onSelect, r
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 800, height: 360 });
   const [view, setView] = useState<TeamOrgTransform>({ x: 0, y: 0, scale: 1 });
-  const drag = useRef<{ pointerId: number; clientX: number; clientY: number; x: number; y: number }>();
+  const drag = useRef<{ pointerId: number; clientX: number; clientY: number; x: number; y: number } | undefined>(undefined);
   const [panning, setPanning] = useState(false);
   const templateNames = new Map(templates.map(template => [template.id, template.name]));
   const fit = () => fitTeamOrgChart(layout, size);

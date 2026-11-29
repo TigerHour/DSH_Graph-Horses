@@ -106,7 +106,6 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, options: { l
   const address = server.address(); assert.ok(address && typeof address !== 'string'); const origin = `http://127.0.0.1:${address.port}`;
   const ctx = new Context();
   ctx.provide('webServer', { port: address.port, register(route: { handler: typeof handler }) { handler = route.handler; return () => { handler = undefined; }; } } as never);
-  ctx.provide('connection', { admit: () => ({}) } as never);
   ctx.provide('workspaceRegistry', { list: () => workspaces, get: (id: string) => workspaces.find(entry => entry.id === id) } as never);
   ctx.provide('agents', { get: (id: string) => runningSessions.has(id) ? { status: 'running' }
     : queuedIdleSessions.has(id) ? { status: 'idle', inbox: { nextTurn: queuedIdleSessions.get(id) === 'nextTurn' ? ['queued-input'] : [], nextStep: queuedIdleSessions.get(id) === 'nextStep' ? ['queued-input'] : [] } }
@@ -114,7 +113,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, options: { l
       : undefined, list: () => { if (options.failRuntimeCleanup) throw new Error('fixture runtime cleanup failure'); return []; }, values: () => [] } as never);
   ctx.provide('sessionController', { modelCatalog: async () => ({ groups: [], failures: [] }) } as never);
   ctx.provide('skills', { register: () => () => undefined, list: async () => [] } as never);
-  ctx.provide('tools', { schemas: () => [], guard: () => () => undefined } as never);
+  ctx.provide('tools', { getAll: () => [], guard: () => () => undefined } as never);
   ctx.provide('systemPrompt', { context: () => () => undefined } as never);
   t.after(async () => { await ctx.fiber.dispose(); server.closeAllConnections(); await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done())); await rm(root, { recursive: true, force: true }); });
   hostCleanupRegistered = true;

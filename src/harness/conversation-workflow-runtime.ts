@@ -3,6 +3,7 @@ import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent';
 import { boundContextSummary, createUserMessage, type StreamChunk, type UserMessage } from '@deepseek-ai/dsh-llm';
 import type { SessionEvent } from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-session-query';
+import type {} from '@deepseek-ai/dsh-tool-skill';
 import type { PromptAssembly, PromptPresentation } from '@deepseek-ai/dsh-system-prompt';
 import type { ToolDefinition, ToolDispatchExecution, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools';
 import { hasTemporaryEmployeeMentionMarker, stripTemporaryEmployeeMentionMarker } from '../domain/conversation-employee.js';
@@ -44,7 +45,7 @@ export interface ConversationWorkflowRuntimeDependencies {
   /** Undefined means the native conversation continues without an employee owner. */
   prepare(agent: Agent, turnKey: string, requestText: string, signal?: AbortSignal, context?: { userMessages: readonly UserMessage[]; modelSelection?: Readonly<ModelSelection> }): Promise<NativeWorkflowLease | undefined>;
   /** Read synchronously before native step preparation captures its route. */
-  selectModel?: (agent: Agent, turnKey: string, requestText: string) => { model: ModelSelection; toolPolicy?: 'consult' } | undefined;
+  selectModel?: (agent: Agent, turnKey: string, requestText: string) => { model: ModelSelection; toolNames?: readonly string[]; toolPolicy?: 'consult' } | undefined;
   /** Stable public contracts; their conditional registrations delegate only to the active lease. */
   tools?: readonly ToolDefinition[];
   /** Generated delivery records retain their own runtime and must never be adopted. */
@@ -68,6 +69,7 @@ interface TurnState {
   preparing?: Promise<void>;
   lease?: NativeWorkflowLease;
   toolDisposers: Array<() => void>;
+  offeredTools: Set<string>;
   reassembling: boolean;
   ended: boolean;
   settling?: Promise<void>;
@@ -108,8 +110,8 @@ function modelNotice(agent: Agent, model: ModelSelection): UserMessage | undefin
  * history, sandbox and approval policies stay owned by Harness.
  *
  * The native loop captures its model after claiming input, then resolves
- * conditional tools before prompt assembly. Select synchronously at that claim;
- * stable scoped tool registrations await one frozen lease in their conditions.
+ * the scoped tool registry before prompt assembly. Select the route and offer
+ * the tool contracts synchronously at that claim. Their handlers require the prepared lease.
  * A guarded public reassembly reads each step's authoritative executor schemas
  * for budgeting without changing the executor-owned tool declarations.
  */
@@ -124,7 +126,7 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
   let closed = false;
   let closing: Promise<void> | undefined;
   let selectingModel = false;
-  const registeredTools = new Map<Agent, { definitions: Map<string, ToolDefinition>; disposers: Array<() => void> }>();
+  const contracts = new Map(deps.tools?.map(tool => [tool.name, tool]));
   const sameModel = (left: Readonly<ModelSelection> | undefined, right: Readonly<ModelSelection> | undefined) =>
     left?.provider === right?.provider && left?.model === right?.model && left?.reasoningEffort === right?.reasoningEffort;
   const select = (agent: Agent, selection: Readonly<ModelSelection>) => {
@@ -215,7 +217,7 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
     const turn: TurnState = {
       nativeSelection: previousNativeSelection,
       agent, turn: start.data.turn, startSeq: start.seq, key: `${agent.id}:${start.seq}`,
-      incoming: [], prepared: false, toolDisposers: [], reassembling: false, ended: false, selected: false,
+      incoming: [], prepared: false, toolDisposers: [], offeredTools: new Set(), reassembling: false, ended: false, selected: false,
     };
     owner.current = turn;
     return turn;
@@ -261,10 +263,9 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
       turn.roleDefinition = lease && workflowContextDefinition(lease.prompt, lease.contextKey);
       turn.taskDefinition = lease?.taskContext ? workflowContextDefinition(lease.taskContext, turn.roleDefinition?.version) : undefined;
       retire(turn.agent, turn.roleDefinition, turn.taskDefinition);
-      for (const definition of lease?.tools ?? []) {
-        const registered = registeredTools.get(turn.agent)?.definitions.get(definition.name);
-        if (!registered && definition.name === 'skill' && turn.agent.ctx.tools.get('skill', turn.agent)) continue;
-        if (!registered || turn.agent.ctx.tools.get(definition.name, turn.agent) !== registered) throw new Error(`工作流工具与现有工具重名或未声明：${definition.name}`);
+      const authorized = new Set(lease?.tools?.map(tool => tool.name));
+      if (authorized.size !== turn.offeredTools.size || [...authorized].some(name => !turn.offeredTools.has(name))) {
+        throw new Error('工作流工具与本轮已选工具不一致，请重新发送');
       }
       turn.prepared = true;
     })();
@@ -273,37 +274,32 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
   const present = (presentation: PromptPresentation, turn: TurnState): PromptPresentation => turn.lease ? {
     ...presentation, variables: { ...presentation.variables, provider: turn.lease.model.provider, model: turn.lease.model.model },
   } : presentation;
-  const registerTools = (agent: Agent) => {
-    if (registeredTools.has(agent) || deps.isDeliverySession(agent.id)) return;
-    const owned = { definitions: new Map<string, ToolDefinition>(), disposers: [] as Array<() => void> };
-    registeredTools.set(agent, owned);
-    for (const contract of deps.tools ?? []) {
-      // A native skill implementation owns its name; no fallback is needed.
-      if (contract.name === 'skill' && agent.ctx.tools.get('skill', agent)) continue;
-      if (agent.ctx.tools.get(contract.name, agent)) continue;
-      const definition: ToolDefinition = { ...contract, execute: (args, execution) => {
-        const turn = active(execution.agent);
-        const actual = turn?.lease?.tools?.find(tool => tool.name === contract.name);
-        if (closed || !turn || !actual || turn.lease?.toolPolicy === 'consult') throw new Error('该步骤的工具授权已结束');
+  // DSH captures the registry synchronously after the inbox claim. Register only
+  // this turn's selected tools, then verify the prepared lease before any request.
+  const offerTools = (turn: TurnState, names: readonly string[]) => {
+    const { agent } = turn;
+    for (const name of names) {
+      const contract = contracts.get(name);
+      if (!contract) throw new Error(`工作流工具尚未声明：${name}`);
+      turn.offeredTools.add(name);
+      const existing = agent.ctx.tools.get(name, agent);
+      // A PTC root owns its private program bindings, including the native skill.
+      if (name === 'skill' && (existing || agent.ctx.tools.get('run_code', agent))) continue;
+      if (existing) throw new Error(`工作流工具与现有工具重名：${name}`);
+      turn.toolDisposers.push(agent.ctx.tools.register({ ...contract, execute: (args, execution) => {
+        const actual = turn.lease?.tools?.find(tool => tool.name === name);
+        if (closed || !turn.prepared || turn.ended || execution.agent !== agent || !actual) {
+          throw new Error('该步骤的工具授权已结束');
+        }
         return actual.execute(args, execution);
-      } };
-      owned.disposers.push(agent.ctx.tools.register(definition, { when: async ({ agent: target, signal }) => {
-        const turn = turnFor(target);
-        if (!turn) return false;
-        await prepare(turn, signal);
-        return !closed && !turn.ended && turn.lease?.toolPolicy !== 'consult' && Boolean(turn.lease?.tools?.some(tool => tool.name === contract.name));
       } }));
-      owned.definitions.set(contract.name, definition);
     }
   };
-  try { for (const agent of agentRegistry.list()) registerTools(agent); } catch (error) { report(error); }
-  hooks.push(ctx.on('agent/created', ({ agent }) => { registerTools(agent); }));
 
   hooks.push(ctx.systemPrompt.context({ name: WORKFLOW_ROLE_CONTEXT, order: 650, required: true, interpolate: false,
     text: context => context.agent ? retainedWorkflowRole(context.agent.session, active(context.agent)?.roleDefinition) : '',
   }));
   hooks.push(ctx.on('agent/inbox/claimed', ({ agent, message, turn: number }) => {
-    registerTools(agent);
     const turn = turnFor(agent);
     if (turn && turn.turn === number) {
       if (!turn.prepared) {
@@ -317,6 +313,7 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
               turn.selection = selected.model; turn.toolPolicy = selected.toolPolicy;
               select(agent, selected.model);
               if (selected.toolPolicy === 'consult') turn.toolDisposers.push(agent.ctx.tools.restrict({ allow: [] }));
+              else offerTools(turn, selected.toolNames ?? []);
             } else if (turn.nativeSelection) select(agent, turn.nativeSelection);
           } catch (error) { turn.selectionError = error; }
         }
@@ -356,7 +353,8 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
     if (decision.kind === 'reject') return decision;
     // The native selector still owns its setting, but its automatic notice must
     // describe the actual workflow model rather than an unused selector route.
-    const messages = decision.messages.filter(message => message.source.kind !== 'model-selection').map(message => message.source.kind !== 'user' ? message : {
+    const messages = decision.messages.filter(message => message.source.kind !== 'model-selection'
+      && !(turn.lease?.toolPolicy === 'consult' && message.source.kind === 'skill-catalog')).map(message => message.source.kind !== 'user' ? message : {
       ...message, content: message.content.map(block => block.type === 'text' ? { ...block, text: stripTemporaryEmployeeMentionMarker(block.text) } : block),
     });
     // Native automatic compaction can remove a retained task snapshot inside
@@ -400,9 +398,6 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
     catch (error) { report(error); }
   }));
   hooks.push(ctx.on('agent/disposed', ({ agent }) => {
-    const owned = registeredTools.get(agent);
-    for (const dispose of owned?.disposers ?? []) dispose();
-    registeredTools.delete(agent);
     const owner = agents.get(agent.id);
     if (owner?.current && !owner.current.ended) void settle(owner.current);
     void owner?.settlement.finally(() => { if (agents.get(agent.id) === owner) agents.delete(agent.id); });
@@ -433,8 +428,6 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
       // replaced Agent merely because it was idle before that observation.
       if (agentRegistry.get(agent.id) === agent && agent.status === 'idle' && !deps.isDeliverySession(agent.id)) retire(agent);
     }
-    for (const owned of registeredTools.values()) for (const dispose of owned.disposers.reverse()) { try { dispose(); } catch (error) { report(error); } }
-    registeredTools.clear();
     observed.clear();
     agents.clear();
   })();

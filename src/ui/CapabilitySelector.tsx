@@ -66,7 +66,7 @@ export function CapabilitySelector({ client, projectId, modules, onChange }: { c
   const [actionError, setActionError] = useState('');
   const [showMcpGuide, setShowMcpGuide] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const opener = useRef<HTMLButtonElement>();
+  const opener = useRef<HTMLButtonElement | undefined>(undefined);
   const search = useRef<HTMLInputElement>(null);
   const guideHeading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();

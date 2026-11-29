@@ -25,7 +25,11 @@ test('knowledge paths use the plugin state namespace and private detached librar
   await repo.ensure(team);
   assert.deepEqual(JSON.parse(await readFile(join(repo.rootPath, '.owner.json'), 'utf8')), { plugin: 'dsh-plugin-composable-workforce', schemaVersion: 1, rootPath: repo.rootPath });
   assert.deepEqual((await readdir(join(repo.rootPath, 'templates/research/team'))).sort(), ['A-sources', 'B-knowledge', 'C-overview', '分类目录']);
-  assert.equal((await stat(repo.rootPath)).mode & 0o777, 0o700);
+  const privateDirectory = resolve(repo.rootPath, '../private-reference');
+  await mkdir(privateDirectory, { mode: 0o700 });
+  const privateMode = (await stat(privateDirectory)).mode & 0o777;
+  if (process.platform !== 'win32') assert.equal(privateMode, 0o700);
+  assert.equal((await stat(repo.rootPath)).mode & 0o777, privateMode);
   await repo.ingest(team, input);
   assert.deepEqual(await repo.sources({ kind: 'project', teamId: 'research', projectId: 'p1' }), []);
   assert.deepEqual(await repo.sources({ ...team, memberId: 'alice' }), []);
@@ -198,7 +202,7 @@ test('a scope disabled after its immutable source write cannot commit a new acti
   const write = internals.write.bind(repo);
   internals.write = async (path, value, signal, canWrite) => {
     await write(path, value, signal, canWrite);
-    if (path.endsWith('A-sources/meeting/v2.json')) enabled = false;
+    if (path.endsWith(join('A-sources', 'meeting', 'v2.json'))) enabled = false;
   };
   await assert.rejects(repo.ingest(team, { ...input, content: 'Completed immutable write' }, () => enabled), { code: 'KNOWLEDGE_WRITE_DISABLED' });
   assert.equal((await repo.sources(team))[0]!.version, 1);
@@ -212,7 +216,7 @@ test('rejects traversal, linked paths, invalid references and excessive input', 
   await assert.rejects(repo.ingest(team, { ...input, id: 'a/b' }), /path|路径|标识/i);
   await assert.rejects(repo.ingest(team, { ...input, content: 'x'.repeat(2_000_001) }), /large|过长|大小/i);
   await repo.ensure(team);
-  await symlink(join(repo.rootPath, 'templates/research/team'), join(repo.rootPath, 'templates/linked'));
+  await symlink(join(repo.rootPath, 'templates/research/team'), join(repo.rootPath, 'templates/linked'), 'junction');
   await assert.rejects(repo.ensure({ ...team, teamId: 'linked' }), /link|链接/i);
   await repo.ingest(team, input);
   const invalid = compilation();
@@ -225,9 +229,10 @@ test('does not claim or chmod a nonempty directory without its ownership marker'
   const repo = await fixture(t);
   await mkdir(repo.rootPath, { mode: 0o755 });
   await chmod(repo.rootPath, 0o755);
+  const originalMode = (await stat(repo.rootPath)).mode;
   await writeFile(join(repo.rootPath, 'user-data.txt'), 'Keep this file');
   await assert.rejects(repo.ensure(team), /ownership/);
-  assert.equal((await stat(repo.rootPath)).mode & 0o777, 0o755);
+  assert.equal((await stat(repo.rootPath)).mode, originalMode);
   assert.equal(await readFile(join(repo.rootPath, 'user-data.txt'), 'utf8'), 'Keep this file');
   assert.deepEqual(await readdir(repo.rootPath), ['user-data.txt']);
 });
@@ -256,7 +261,7 @@ test('cancelled compilation cannot replace a published snapshot', async t => {
   const write = internals.write.bind(repo);
   internals.write = async (path, value, signal) => {
     await write(path, value, signal);
-    if (path.endsWith('B-knowledge/v2.json')) duringWrite.abort();
+    if (path.endsWith(join('B-knowledge', 'v2.json'))) duringWrite.abort();
   };
   await assert.rejects(repo.publish(team, compilation(), fingerprint, duringWrite.signal), { name: 'AbortError' });
   assert.equal((await repo.snapshot(team))!.version, 1);
@@ -290,7 +295,7 @@ test('rejects a linked knowledge parent before a missing repository root can be 
   t.after(() => rm(container, { recursive: true, force: true }));
   const outside = join(container, 'outside');
   await mkdir(outside);
-  await symlink(outside, join(container, 'knowledge'));
+  await symlink(outside, join(container, 'knowledge'), 'junction');
   const repo = new KnowledgeRepository(knowledgeRootFor(join(container, 'state.json')));
   await assert.rejects(repo.ensure(team), /Symbolic links/);
   assert.deepEqual(await readdir(outside), []);
@@ -352,6 +357,6 @@ test('legacy project private directories bind once and stay readable under new t
   const binding = JSON.parse(await readFile(join(repo.rootPath, 'projects/project-one/employee-locations/alice.json'), 'utf8'));
   assert.equal(binding.teamId, 'old-team');
   const files = await readdir(repo.rootPath, { recursive: true });
-  assert.equal(files.filter(path => path.endsWith(`A-originals/${original.storageId}.json`)).length, 1);
-  assert.equal(files.filter(path => path.endsWith('/B-knowledge/v1.json')).length, 1);
+  assert.equal(files.filter(path => path.endsWith(join('A-originals', `${original.storageId}.json`))).length, 1);
+  assert.equal(files.filter(path => path.endsWith(join('B-knowledge', 'v1.json'))).length, 1);
 });

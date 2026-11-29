@@ -25,6 +25,6 @@ const style = `const sheet=document.createElement('style');sheet.dataset.plugin=
 await writeFile(resolve(root, 'lib/client.js'), `window.__ModuleLoader__.load({id:'dsh-plugin-composable-workforce',factory:(require)=>{var module={exports:{}};var exports=module.exports;\n${style}\n${js}\nreturn module.exports;}});\n`);
 // Removed UI modules must not survive in the distributable declaration tree.
 await rm(resolve(root,'lib/types'),{recursive:true,force:true});
-const tsc=spawnSync(resolve(root,'node_modules/.bin/tsc'),['--emitDeclarationOnly'],{cwd:root,stdio:'inherit'});
+const tsc=spawnSync(process.execPath,[resolve(root,'node_modules/typescript/bin/tsc'),'--emitDeclarationOnly'],{cwd:root,stdio:'inherit'});
 if(tsc.status!==0)process.exit(tsc.status||1);
 console.log('Built independent host and client plugin faces.');

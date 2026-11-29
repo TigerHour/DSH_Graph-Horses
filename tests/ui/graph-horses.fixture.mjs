@@ -25,7 +25,7 @@ try {
   await access(resolve(root, 'lib/client.js'));
   await mkdir(resolve(profile, 'node_modules'), { recursive: true });
   // Official development-profile linking; the release lifecycle separately installs the archive.
-  await symlink(root, resolve(profile, 'node_modules/dsh-plugin-composable-workforce'), 'dir');
+  await symlink(root, resolve(profile, 'node_modules/dsh-plugin-composable-workforce'), 'junction');
   await writeFile(resolve(profile, 'package.json'), JSON.stringify({
     name: 'graph-horses-ui-fixture', private: true, type: 'module',
     dependencies: { 'dsh-plugin-composable-workforce': `link:${root}` },

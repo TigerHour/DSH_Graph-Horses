@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { authenticateWeb, redactWebAuth } from '../../integration/web-auth.mjs';
 import { execFile } from 'node:child_process';
 import { access, cp, lstat, mkdir, readFile, realpath, symlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -35,14 +37,14 @@ export async function prepareOfficialRuntimeDependencies(packageDirectory, root,
   const current = await lstat(modules).catch(error => error.code === 'ENOENT' ? undefined : Promise.reject(error));
   assert.ok(!current?.isSymbolicLink(), 'A temporary plugin must not share the checkout node_modules symlink');
   await mkdir(modules, { recursive: true });
-  await symlink(sdk.namespace, resolve(modules, '@deepseek-ai'), 'dir');
+  await symlink(sdk.namespace, resolve(modules, '@deepseek-ai'), 'junction');
   if (production) {
     const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
     for (const name of Object.keys(pkg.dependencies ?? {})) {
       assert.ok(!name.startsWith('@deepseek-ai/'), 'Harness peers must come from the official namespace');
       const target = await realpath(resolve(root, 'node_modules', name));
       await mkdir(dirname(resolve(modules, name)), { recursive: true });
-      await symlink(target, resolve(modules, name), 'dir');
+      await symlink(target, resolve(modules, name), 'junction');
     }
   }
   const require = createRequire(resolve(packageDirectory, 'package.json'));
@@ -66,4 +68,26 @@ export async function prepareOfficialPluginRuntime({ root, packageDirectory, ins
   assert.notEqual(await realpath(packageDirectory), await realpath(root), 'The temporary plugin must not execute through the source checkout');
   const sdk = await prepareOfficialRuntimeDependencies(packageDirectory, root, installation);
   return { packageDirectory, ...sdk };
+}
+
+/** Readiness includes the authenticated plugin route and its JSON response. */
+export async function waitForWorkforceApi(child, base, readLog) {
+  let cookie, status = 'waiting for the authentication URL';
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline && child.exitCode === null && child.signalCode === null) {
+    if (!cookie) cookie = (await authenticateWeb(readLog(), base).catch(() => undefined))?.cookie;
+    if (cookie) {
+      const response = await fetch(base + '/digital-workers/api/state', {
+        headers: { Cookie: cookie }, signal: AbortSignal.timeout(10_000),
+      }).catch(() => undefined);
+      if (response) {
+        const json = response.headers.get('content-type')?.includes('application/json');
+        if (response.ok && json) return cookie;
+        status = `HTTP ${response.status} ${json ? (await response.json()).error ?? '' : response.headers.get('content-type')}`;
+        if (response.status === 401) cookie = undefined;
+      }
+    }
+    await delay(250);
+  }
+  throw Error(`Official plugin readiness failed (${status}): ${redactWebAuth(readLog())}`);
 }

@@ -1,2 +1,6 @@
 # Unified diffs require the leading space on empty context lines.
 *.patch -whitespace
+
+# Preserve the checked digests of corresponding upstream source on Windows.
+third_party/llm-wiki/upstream/** text eol=lf
+third_party/llm-wiki/LICENSE text eol=lf

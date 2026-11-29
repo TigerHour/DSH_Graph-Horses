@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "plugin": {
+    "name": "dsh-plugin-composable-workforce",
+    "version": "0.2.3",
+    "archive": {
+      "file": "dsh-plugin-composable-workforce-0.2.3.tgz",
+      "bytes": 1334206,
+      "files": 405,
+      "sha256": "8b119f4679262e53a445f2b03ad6ba5f75470674e87e14dd061aac075a51ed34",
+      "pinnedWikiSourceFiles": 9,
+      "bundledDependenciesWithVerifiedNotices": 14,
+      "sourceDependenciesWithVerifiedNotices": 14
+    },
+    "engines": {
+      "node": "^24.22.3 || >=26.13.1",
+      "dsh": "0.2.3-alpha.3"
+    }
+  },
+  "host": {
+    "name": "@deepseek-ai/dsh",
+    "version": "0.2.3-alpha.3",
+    "upstreamTag": "dsh-v0.2.3-alpha.3",
+    "upstreamCommit": "841f76d3c51966375ebed9b25512ebce4ac02079",
+    "npmIntegrity": "sha512-oyhEaAD52NzCU+rCW8yTTKnMh8K1OaG0y6CEf3pY9HWslwwlnCnDkstk2WmeIi51ByTZOoROQdUBrV4VRcAttg==",
+    "distribution": "official npm CLI/Web",
+    "platform": "win32",
+    "arch": "x64",
+    "node": "24.22.3",
+    "npm": "11.19.0",
+    "browser": "Playwright 1.58.2 bundled Chromium headless build 1208",
+    "interfaces": {
+      "@deepseek-ai/dsh-client-ui-sidebar": [
+        "sidebar.panellist"
+      ],
+      "@deepseek-ai/dsh-client-ui-layout": [
+        "main",
+        "selectPanel"
+      ],
+      "@deepseek-ai/dsh-client-ui-plugin-manager": [
+        "pluginNavigation",
+        "openBundle"
+      ],
+      "@deepseek-ai/dsh-client-ui-conversation": [
+        "conversation.input.left",
+        "conversation.session.header.utilities",
+        "conversation.input.dock"
+      ]
+    },
+    "programFilesBefore": {
+      "sha256": "655a1f080e4510fb4eaac648fbcf8f305da8823746452ffb6040763b83947463",
+      "files": 42619
+    },
+    "programFilesAfter": {
+      "sha256": "655a1f080e4510fb4eaac648fbcf8f305da8823746452ffb6040763b83947463",
+      "files": 42619
+    }
+  },
+  "runtimePeers": {
+    "@deepseek-ai/cordis": "4.2.0-alpha.2",
+    "@deepseek-ai/cordis-plugin-loader": "1.2.0-alpha.2",
+    "@deepseek-ai/dsh-agent": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-agent-default-model": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-api-session-controller": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-api-workspace-controller": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-connection": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-locale": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-input-trigger": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-layout": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-workspace": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-compaction": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-host-webserver": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-llm": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-permission-presets": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-plugin-manager": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-sandbox": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-sandbox-policy": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-session": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-session-persistence": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-session-projection": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-session-query": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-skill": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-system-prompt": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-token-meter": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-ask-user": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-fs": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-fs-search": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-present": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-todo": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-web": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tools": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-user-approval": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-working-directory": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-workspace": "0.2.3-alpha.3"
+  },
+  "checks": {
+    "cleanDependencyInstall": true,
+    "versionAlignment": true,
+    "typecheck": true,
+    "hostClientWikiBuild": true,
+    "unit": {
+      "tests": 890,
+      "pass": 889,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 1,
+      "todo": 0,
+      "durationMs": 1278355.7214,
+      "optionalFixture": "WORKFORCE_PREVIEW_TEST_STATE"
+    },
+    "lifecycle": {
+      "passed": true,
+      "count": 15,
+      "checks": [
+        "exact archive includes GPL license, corresponding pinned source and dependency lock; packaged shared engine projects only semantic concepts/entities and evidenced directed relations, preserves all reading pages and legacy articles, computes communities without page-link noise, and stops without a residual process",
+        "PDF/DOCX parser dependencies declared by the archive resolve at the exact declared versions inside the isolated profile, without developer-checkout or host dependency links",
+        "fresh actual archive supplies six complete software roles, team and one non-demo software workflow with inputs/outputs/acceptance/rework; no fabricated employees, memory or task executions; boundary documents are packaged",
+        "archive serves the single self-contained Wiki page through authenticated official host routing with network-denying CSP",
+        "official Session Controller model catalog is readable through authenticated plugin API with allowlisted selector fields and creates no employee run",
+        "six software-role presets resolve all required and preferred skills through the official model-invocable registry; QA includes code-review and the packaged task-owned worktree cleanup resource is present",
+        "public default preset lease exposes native file/Shell and extension tools plus model-invocable skills; Agent-specific Web grants are absent from the cold preset through allowlisted capability DTO; employee selections are preferences rather than a second ACL; no model call or task is created",
+        "project brief, task and two manual deliverable revisions persist through authenticated API; idempotent command retry is read-only; stale review is rejected; current version and task review permit project completion without model execution",
+        "default-on librarian switch persists via authenticated official host route; project override leaves template, employees and memories unchanged and survives reinstall",
+        "tarball installed through DSH; isolated employee, memory, project workflow and failed attempt created without an external model request",
+        "uninstall removes bundle and API; restart does not reinstall; profile config and employee data unchanged; native host serves normally",
+        "team librarian archives detached team/member knowledge, creates no extra employee/session, retains knowledge byte-for-byte through ordinary removal and reinstall",
+        "reinstall restores identical templates, employee IDs, required/preferred Skill routing, tool preferences, preserved legacy fields, memory, workflow snapshot and failed attempt, project brief, work tasks, deliverable versions and review history; no duplicate instances or replayed task",
+        "packaged purge command uses official CLI remove, clears dedicated state/config, preserves user deliverables and shared credentials; native host restarts",
+        "official npm installation and dependencies have identical program-file hash before and after install/remove/reinstall/purge"
+      ],
+      "wiki": {
+        "engine": {
+          "name": "llm_wiki",
+          "version": "0.6.13",
+          "revision": "e08cfce65aad8b76b13546a081c1a8d4422b70c3"
+        },
+        "graphKind": "semantic",
+        "pages": 5,
+        "nodes": 2,
+        "links": 1,
+        "semanticRelations": 1,
+        "pageCountIndependent": true,
+        "disconnectedSemanticGroupsPreserved": {
+          "nodes": 4,
+          "relations": 2,
+          "syntheticBridges": 0
+        },
+        "isolatedConceptsUnlinked": true,
+        "multipleDirectedPredicatesPreserved": true,
+        "legacyArticlesReadable": true,
+        "engineSha256": "eec3a10e795bf188edd24665e5e0838f0e84e808824712227c1e9bb7b3980cb6",
+        "webSha256": "995fbbf408faaa2f3d7d36783ceda054676ac5b3162ef2407a6fb8a0bca7a4ab"
+      },
+      "parserDependencies": {
+        "pdf-parse": "2.4.5",
+        "mammoth": "1.13.0"
+      }
+    },
+    "employeeUI": {
+      "count": 9,
+      "checks": [
+        "default-Chat-native-turns-create-no-resident-binding-employee-or-run",
+        "simple-header-shows-placeholder-then-name-only-menu-without-cards-copy-or-mode-controls",
+        "explicit-selection-affects-only-selected-session-and-browsing-calls-no-model",
+        "two-native-streamed-employee-turns-stay-in-same-conversation-and-choice-survives-reload",
+        "temporary-reference-overrides-resident-only-for-one-turn-preserves-image-and-native-send",
+        "pasted-leading-at-text-routes-through-real-native-send-once-and-restores-resident-next-turn",
+        "busy-employee-conversation-does-not-disable-another-Chat-employee-menu",
+        "none-clears-even-paused-employee-and-temporary-mention-then-restores-native-without-extra-session",
+        "portal-controls-hide-in-resource-panel-and-restore-with-native-conversation"
+      ],
+      "pageErrors": [],
+      "modelCalls": {
+        "offline": 12,
+        "external": 0
+      }
+    },
+    "workflowUI": {
+      "count": 31,
+      "checks": [
+        "unconfigured-native-project-shows-literal-workflow-none-and-explicit-none-installs-or-runs-nothing",
+        "native-input-workflow-upward-menu-none-first-and-frozen-team-installed-without-running",
+        "native-svg-sequence-and-upper-reject-connections-touch-real-circles-avoid-labels-and-native-controls-with-click-through",
+        "first-native-workflow-selection-clears-prior-none-and-unifies-all-project-conversations-without-running",
+        "native-permission-change-keeps-idle-composer-workflow-picker-and-step-navigation-enabled-without-running",
+        "project-name-header-two-tabs-and-read-only-knowledge-view-use-the-frozen-project-team",
+        "details-show-frozen-owner-hierarchy-three-requirements-and-return-target-without-activating-inspected-step",
+        "library-retains-only-three-resource-sections-and-no-project-workspace-or-team-configuration-ui",
+        "zero-one-three-and-zero-return-lanes-keep-native-none-header-body-anchors-and-fixed-step-text-bottom-aligned-with-trajectory",
+        "sixteen-native-language-theme-width-cases-compare-none-zero-three-zero-again-with-identical-native-anchors-and-aligned-text",
+        "narrow-native-return-keeps-true-hidden-target-without-fake-ellipsis-edge-horizontal-scroll-or-click-interception",
+        "numbered-double-ring-nodes-readable-in-dark-light-with-labels-below-compact-height-and-ellipsis-fixed-details-at-wide-narrow-widths",
+        "seven-visible-native-window-holds-first-four-centers-from-five-clamps-the-complete-tail-and-reverses-without-coordinate-jumps-or-running",
+        "numbered-step-circles-retain-global-definition-indices-after-leading-ellipsis-and-current-step-shifts",
+        "later-alternate-workflow-and-none-are-local-persist-after-refresh-and-preserve-project-default-without-running",
+        "top-native-header-steps-click-change-owner-and-roster-without-marking-previous-steps-complete",
+        "ordinary-native-message-uses-current-owner-model-step-criteria-and-required-skill-on-same-session-once",
+        "owner-plan-tool-saves-one-draft-and-its-summary-remains-accessible-in-details-without-project-workbench",
+        "only-real-owner-delivery-review-whitens-completed-step-and-advances-current-blue-without-moving-header",
+        "numbered-double-rings-preserve-gray-white-native-blue-states-and-readable-text-contrast-after-real-acceptance",
+        "running-conversation-shows-stage-while-another-chat-can-switch-workflow-with-shared-progress-protected",
+        "active-native-turn-locks-selector-and-shared-steps-and-rejected-delivery-returns-with-history-retained",
+        "real-nonempty-native-header-step-strip-remains-visible-at-wide-and-narrow-widths",
+        "none-removes-owner-context-tools-and-tracking-and-restores-native-session-and-explicit-model-selection",
+        "removed-delivery-dock-has-no-entry-or-polling-and-none-does-not-select-a-workflow",
+        "late-retained-session-handoff-preserves-user-navigation-to-another-conversation",
+        "stopped-legacy-root-refreshes-same-native-session-with-unsent-draft-and-inherited-selector-no-stale-dock-or-model-call",
+        "ordinary-message-in-legacy-conversation-uses-current-owner-once-and-keeps-old-delivery-unchanged",
+        "explicit-none-in-restored-legacy-conversation-keeps-history-and-review-via-top-details",
+        "retained-handoff-with-unsent-attachment-blocks-refresh-until-user-removes-it-and-safely-retries",
+        "official-host-program-unchanged-and-isolated-process-stopped"
+      ],
+      "pageErrors": []
+    },
+    "upgrade": {
+      "archiveSha256": "8b119f4679262e53a445f2b03ad6ba5f75470674e87e14dd061aac075a51ed34",
+      "previousArchiveSha256": "157a4e7e6ae38d5faa9b1e6d624bab59cfc501d7b865f2c84fc83979d497e22e",
+      "from": {
+        "plugin": "0.2.2",
+        "dsh": "0.2.2-rc.1"
+      },
+      "to": {
+        "plugin": "0.2.3",
+        "dsh": "0.2.3-alpha.3"
+      },
+      "checks": [
+        "official upgrade replaces 0.2.2 without rewriting user state",
+        "custom role, object identities, task history and bundle configuration survive new-host startup",
+        "native session-list RPC remains functional after upgrade"
+      ]
+    },
+    "toolRegistryProbe": {
+      "versions": {
+        "dsh-agent": "0.2.3-alpha.3",
+        "dsh-agent-loop": "0.2.3-alpha.3",
+        "dsh-tools": "0.2.3-alpha.3",
+        "dsh-tool-registry-native": "0.2.3-alpha.3",
+        "dsh-tool-registry-ptc": "0.2.3-alpha.3",
+        "dsh-tool-skill": "0.2.3-alpha.3",
+        "dsh-system-prompt": "0.2.3-alpha.3"
+      },
+      "modes": [
+        "native",
+        "ptc"
+      ]
+    }
+  },
+  "scope": {
+    "tested": "Windows x64, official npm Web, isolated profiles, local deterministic model adapters",
+    "externalProviderRequests": 0,
+    "desktopTested": false,
+    "privateFixtureUsed": false
+  },
+  "evidenceSha256": {
+    "unit": "11dc91f8f7ca85fbde539f75c3f1f28283013d966d6a007417a5be24250cd0bf",
+    "lifecycle": "f055f4bfdc8d6c79527cd09b8ac2e4eef4861cf79e31d147c925e870ffacd63d",
+    "employeeUI": "85a00b8cc1972d864876d9fe54b65bdd275d3db29f357bf8f1e118e16b80b8ca",
+    "workflowUI": "4bb91708a7c45fe5dbfb62d2942f60af9bd2e93e67260b18877a343ccdf83848",
+    "upgrade": "e039eca128a5c4d5c09e133e0ef29235b92b570ad4d5b87086b51d044f558ec3",
+    "nativeRegistryProbe": "71f2744fc873a80712490ab79b38f9a2fb3daeebfc8418477877f8913cf1371e"
+  }
+}
