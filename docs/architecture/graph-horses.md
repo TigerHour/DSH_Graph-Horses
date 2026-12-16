@@ -39,9 +39,9 @@ flowchart LR
 
 岗位定义使用岗位角色、工作职责、规则边界三个大输入框，仍对应 `responsibilities.mission`、`duties`、`boundaries`。旧职责和边界数组合并展示为多行文本，未编辑时保持原数组；编辑后可将全文保存在一个字符串项中，保留段落和空行，无需升级交换格式。
 
-`model.mode: "inherit"` 表示跟随 DSH 当前默认模型。界面通过官方 `sessionController.modelCatalog().default` 显示默认选中项，执行时从该公开接口读取 provider、model 和可选 reasoningEffort。手选模型保存为 `override`，其配置不被 DSH 默认值覆盖。运行不继承来源会话或项目模型；默认模型不可用时明确失败，不选择目录中的任意首项。既有记录无需批量改写。
+`model.mode: "inherit"` 表示跟随 DSH 当前默认模型。界面通过官方 `modelController.catalog().default` 显示默认选中项，执行时从该公开接口读取 provider、model 和可选 reasoningEffort。手选模型保存为 `override`，其配置不被 DSH 默认值覆盖。运行不继承来源会话或项目模型；默认模型不可用时明确失败，不选择目录中的任意首项。既有记录无需批量改写。
 
-此接入复用官方 DSH `0.2.1-alpha.2` 已有 Session Controller，不新增 peer 依赖或服务注入。公开类型与官方实现依据见[模型默认值接入说明](../../integration/architecture-0.2.1.md#2026-10-21-补充当前员工模型选择开发中)；目录读取只返回模型选择所需字段，不包含凭据，不创建会话或发起推理。
+DSH `0.3.0-rc.2` 将模型目录放在 [Model Controller](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/api/settings-controller/src/models.ts)。插件声明 `@deepseek-ai/dsh-api-settings-controller` peer 并注入 `modelController`。读取只返回选择模型需要的字段，不包含凭据，不创建会话或发起推理。
 
 ## 选择 JSON 的理由
 

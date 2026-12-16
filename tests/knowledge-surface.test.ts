@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Context } from '@deepseek-ai/cordis';
 import { ToolCallId, createSystemMessage, createToolResultMessage, createUserMessage } from '@deepseek-ai/dsh-llm';
-import SessionStore, { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session';
+import { checkSessionLog, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session';
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore, { Session } from '@deepseek-ai/dsh-session-store';
 import { compactKnowledgeSurface, KnowledgeContextBudgetError } from '../src/harness/knowledge-surface.js';
 import { createContextPacket, countContextTokens, type ContextLimits, type ContextPacket } from '../src/knowledge/context.js';
 
@@ -12,10 +15,15 @@ const packet = (id: string, layer: 'A' | 'B' | 'C' = 'B', body = '知识 evidenc
 ], { maxTokens: layer === 'C' ? 1200 : 1800, ...(layer === 'A' ? { reason: 'verify' as const } : {}) });
 
 async function fixture() {
-  const ctx = new Context(); const scope = ctx.plugin(SessionStore); await scope;
+  const ctx = new Context();
+  const dataScope = ctx.plugin(PersistedSessionDataService); await dataScope;
+  const scope = ctx.plugin(SessionStore); await scope;
   const events: SessionEvent[] = [];
   ctx.on('session/event', (_session, event) => { events.push(event); });
-  const session = ctx.sessions.create(SessionId('knowledge-surface-fixture'));
+  const log = checkSessionLog(SessionId('knowledge-surface-fixture'), undefined, undefined, undefined, 'snapshot');
+  const session = ctx.sessions.prepare(new ArraySessionData(log, ctx.sessionData), { mode: 'create' });
+  const detach = ctx.sessions.enter(session);
+  ctx.sessions.announce(session);
   let call = 0;
   const result = (value: unknown, name = 'worker_memory_search', extra?: Record<string, unknown>) => {
     const callId = ToolCallId(`knowledge-${++call}`);
@@ -26,7 +34,7 @@ async function fixture() {
       meta: { fixture: true, ...extra },
     }, { surfaceOp: 'append' });
   };
-  return { ctx, session, events, result, dispose: () => scope.dispose() };
+  return { ctx, session, events, result, dispose: async () => { detach(); await scope.dispose(); await dataScope.dispose(); } };
 }
 
 test('knowledge surface bounds multi-step ABC pools through official replayable replacements', async () => {
@@ -50,7 +58,8 @@ test('knowledge surface bounds multi-step ABC pools through official replayable 
       assert.equal(changes[index + 1]?.type, 'tool/result');
       assert.notEqual(changes[index + 1]?.surfaceOp, 'append');
     }
-    const replay = Session.create(SessionId('surface-replay'), f.events);
+    const log = checkSessionLog(SessionId('surface-replay'), undefined, f.events, undefined, 'snapshot');
+    const replay = Session.fromData(new ArraySessionData(log, f.ctx.sessionData), { mode: 'create' });
     assert.deepEqual(replay.deriveMessages(), f.session.deriveMessages(), 'original events and replacements replay without plugin interpreters');
     const next = compactKnowledgeSurface(f.session, c, limits, { events: f.events, systemText: prompt });
     assert.equal(next.replaced, 0, 'unchanged step does not append recurring summaries');

@@ -8,7 +8,9 @@ import { Context } from '@deepseek-ai/cordis';
 import AgentRegistry from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
 import LlmRuntime, { LlmAdapter, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore from '@deepseek-ai/dsh-session-store';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -60,7 +62,8 @@ async function fixture(t: TestContext, knowledge?: KnowledgeRuntime) {
   employee = await store.updateEmployee(employee.id, { modules });
 
   const ctx = new Context(), adapter = new RecordingAdapter();
-  await ctx.plugin(LlmRuntime); await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
+  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
+  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
   await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: projectRoot });
   await ctx.plugin(SandboxedFileSystem);
@@ -71,7 +74,7 @@ async function fixture(t: TestContext, knowledge?: KnowledgeRuntime) {
     'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
   } });
   await ctx.plugin(WorkingDirectory); await ctx.plugin(SkillRegistry); await ctx.plugin(FileTools);
-  await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop, { agents: [] }); await ctx.plugin(SkillTool);
+  await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop); await ctx.plugin(SkillTool);
   ctx.llm.registerAdapter(['prefix-fixture'], adapter);
   ctx.skills.register({ name: 'prefix-required', description: 'Stable method', content: 'STABLE_REQUIRED_SKILL_BODY', source: 'custom' });
   ctx.systemPrompt.section({ name: 'native-prefix-fixture', order: -1000, text: 'NATIVE_SYSTEM_SENTINEL' });

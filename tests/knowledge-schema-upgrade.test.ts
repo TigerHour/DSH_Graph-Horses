@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 import { createBlankModules } from '../src/domain/seed.js';
-import { WorkforceStore } from '../src/domain/store.js';
 import { KnowledgeEngine } from '../src/knowledge/engine.js';
 import { KnowledgeRepository } from '../src/knowledge/repository.js';
 import { knowledgeNavigation } from '../src/knowledge/navigation.js';
 import type { KnowledgeCompilation, KnowledgeCompileRequest, KnowledgeCompiler } from '../src/knowledge/types.js';
+import { createIsolatedKnowledgeStore } from './fixtures/knowledge-store.js';
 
 function compiled(request: KnowledgeCompileRequest, graph = false): KnowledgeCompilation {
   const citations = request.sources.map(source => ({ sourceId: source.id, sourceVersion: source.version, startLine: 1, endLine: 1 }));
@@ -24,8 +23,7 @@ function compiled(request: KnowledgeCompileRequest, graph = false): KnowledgeCom
 }
 
 async function fixture(t: { after: (callback: () => Promise<void>) => void }) {
-  const root = await mkdtemp(join(tmpdir(), 'workforce-semantic-migration-'));
-  const store = await WorkforceStore.open(join(root, 'state.json'));
+  const { root, store } = await createIsolatedKnowledgeStore('workforce-semantic-migration-');
   const modules = createBlankModules();
   modules.model = { mode: 'override', provider: 'fixture', model: 'offline' };
   modules.knowledge.sources = [{ id: 'method', title: 'Method', kind: 'text', value: 'Module split (Decomposition) follows responsibility boundaries. RAW_PRIVATE_MARKER' }];

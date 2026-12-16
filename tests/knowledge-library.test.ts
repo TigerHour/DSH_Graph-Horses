@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { WorkforceStore } from '../src/domain/store.js';
 import { createBlankModules } from '../src/domain/seed.js';
 import { KnowledgeRepository } from '../src/knowledge/repository.js';
 import { KnowledgeEngine } from '../src/knowledge/engine.js';
@@ -11,10 +9,10 @@ import { KNOWLEDGE_SOURCE_CATEGORIES, type KnowledgeLibraryTarget } from '../src
 import { KNOWLEDGE_UPLOAD_LIMITS, extractKnowledgeUpload, prepareKnowledgeUploads } from '../src/knowledge/ingestion.js';
 import { textDocx, textPdf } from './fixtures/knowledge-documents.js';
 import type { KnowledgeCompileRequest } from '../src/knowledge/types.js';
+import { createIsolatedKnowledgeStore } from './fixtures/knowledge-store.js';
 
 async function fixture(t: { after(fn: () => Promise<void>): void }) {
-  const root = await mkdtemp(join(tmpdir(), 'workforce-library-api-'));
-  const store = await WorkforceStore.open(join(root, 'state.json'));
+  const { root, store } = await createIsolatedKnowledgeStore('workforce-library-api-');
   const modules = createBlankModules();
   modules.responsibilities = { mission: 'Work', duties: ['Research'], boundaries: [] };
   modules.delivery.acceptanceCriteria = ['Evidence'];

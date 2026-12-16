@@ -6,18 +6,29 @@ import { createServer } from 'node:http';
 import { Context } from '@deepseek-ai/cordis';
 import AgentRegistry, { installModelSelection, type AgentHandle, type ModelSelection } from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
-import LlmRuntime, { createAssistantMessage, createToolResultMessage, createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk } from '@deepseek-ai/dsh-llm';
-import SessionStore, { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '@deepseek-ai/dsh-session';
+import LlmRuntime, { createAssistantMessage, createToolResultMessage, createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId, type ContextFormed, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk } from '@deepseek-ai/dsh-llm';
+import { checkSessionLog, SessionId, SessionLogOffset, type Session, type SessionEvent, type SessionHeader } from '@deepseek-ai/dsh-session';
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore, { Session as DetachedSession } from '@deepseek-ai/dsh-session-store';
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog';
 import type { SessionFormatEvent, SessionFormatHeader } from '@deepseek-ai/dsh-session-format';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SessionQueryEngine from '@deepseek-ai/dsh-session-query';
 import SystemPrompt, { joinContextSections } from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime, { type ToolDefinition } from '@deepseek-ai/dsh-tools';
-import { DeepSeekAdapter, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek';
+import { DeepSeekAdapter, resolveAdapterOptions, type DeepSeekAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek';
 import { registerConversationWorkflowRuntime, type ConversationWorkflowRuntimeDependencies, type NativeWorkflowLease } from '../src/harness/conversation-workflow-runtime.js';
 import { createContextPacket } from '../src/knowledge/context.js';
 import { retireWorkflowContexts, workflowContextDefinition } from '../src/harness/native-workflow-context.js';
+
+// The published AgentLoop entry omits its runtime-context type-only import.
+// Mirror that producer's MessageSourceMap entry for restored test snapshots.
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'runtime-context': { kind: 'runtime-context' } & ContextFormed;
+  }
+}
 
 const text = (value: string): StreamChunk[] => [
   { type: 'block-start', index: 0, blockType: 'text' },
@@ -64,6 +75,7 @@ function deferred<T = void>() {
 async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0], deps: ConversationWorkflowRuntimeDependencies & { offered?: string[] }, options: { existing?: boolean; toolsMode?: 'native' | 'ptc'; inHistory?: boolean; nativeMaxTokens?: number; beforeRegister?: (agent: AgentHandle['agent'], ctx: Context) => void } = {}) {
   const ctx = new Context();
   await ctx.plugin(LlmRuntime);
+  await ctx.plugin(PersistedSessionDataService);
   await ctx.plugin(SessionStore);
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(FixtureSessionQuery);
@@ -78,7 +90,7 @@ async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0]
   await ctx.plugin(ToolRuntime);
   await ctx.plugin(options.toolsMode === 'ptc' ? PtcToolRegistry : NativeToolRegistry);
   await ctx.plugin(AgentRegistry);
-  await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(AgentLoop);
   const adapter = new ScriptedAdapter(scripts, options.inHistory);
   ctx.llm.registerAdapter(['fixture'], adapter);
   ctx.systemPrompt.section({ name: 'native-complete', order: -1000, text: 'NATIVE_COMPLETE_SYSTEM', complete: options.toolsMode !== 'ptc' });
@@ -94,10 +106,7 @@ async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0]
   if (options.existing) { await create(); options.beforeRegister?.(handle!.agent, ctx); }
   const dispose = registerConversationWorkflowRuntime(ctx, {
     tools: ['workflow_fixture', 'partial_lease_tool', 'worker_memory_search', 'worker_memory_write'].map(name => tool(name)),
-    readEvents: async (agent, signal) => {
-      const observation = await ctx.sessionQuery.observeSession(agent.id, { signal, projectionMode: 'none' });
-      try { return observation.events; } finally { observation[Symbol.dispose](); }
-    }, ...deps,
+    ...deps,
     selectModel: (...args) => {
       const selection = deps.selectModel ? deps.selectModel(...args) : { model: { provider: 'fixture', model: 'owner-one' } };
       return selection && { ...selection, toolNames: deps.offered ?? [] };
@@ -182,14 +191,14 @@ test('first native request has frozen owner context and tools while complete nat
     assert.equal(f.ctx.agents.list().length, 1, 'no second agent or session is created');
     assert.deepEqual(prepared.map(value => value.request), ['USER_ORIGINAL_REQUEST']);
     assert.equal(prepared.length, 1, 'reassembly and model continuation must not repeat prepare');
-    assert.equal(f.adapter.requests.length, 2, JSON.stringify(f.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')));
+    assert.equal(f.adapter.requests.length, 2, JSON.stringify((await f.agent.session.readEvents()).findLast(event => event.type === 'turn/end')));
     assert.equal(toolCalls, 1); assert.equal(afterTools, 1); assert.equal(beforeSteps, 2);
     assert.equal(disposed, 1);
     assert.equal(results.length, 1);
     assert.equal(results[0]![0]!.type, 'turn/start');
     assert.equal(results[0]!.at(-1)!.type, 'turn/end');
     assert.equal(f.agent.ctx.tools.get('workflow_fixture', f.agent), undefined, 'lease tool disappears on turn end');
-    assert.ok(f.agent.session.snapshotEvents().some(event => event.type === 'assistant/message'));
+    assert.ok((await f.agent.session.readEvents()).some(event => event.type === 'assistant/message'));
   } finally { await f.cleanup(); }
 });
 
@@ -201,7 +210,7 @@ test('changing selection mid-turn keeps the owner frozen and None restores nativ
     request => { assert.equal(request.model, 'first'); return text('first done'); },
     request => {
       assert.equal(request.model, 'second');
-      const notices = request.messages.filter(message => message.role === 'user' && message.source.kind === 'model-selection');
+      const notices = request.messages.filter(message => message.role === 'user' && message.source?.kind === 'model-selection');
       assert.match(JSON.stringify(notices), /first → second/);
       assert.doesNotMatch(JSON.stringify(notices), /first → native-model/);
       return text('second done');
@@ -211,7 +220,7 @@ test('changing selection mid-turn keeps the owner frozen and None restores nativ
       assert.ok(!request.tools?.some(item => item.name === 'workflow_fixture'));
       // Historical owner context remains in the log, but no current runtime
       // snapshot silently reactivates it after None.
-      const contexts = request.messages.filter(message => message.role === 'user' && message.source.kind === 'runtime-context');
+      const contexts = request.messages.filter(message => message.role === 'user' && message.source?.kind === 'runtime-context');
       assert.doesNotMatch(JSON.stringify(contexts.at(-1)), /WORKFLOW_OWNER_CONTEXT/);
       return text('native done');
     },
@@ -289,10 +298,33 @@ test('a preparation failure ends the native turn without silently sending throug
   try {
     await f.send('do not downgrade');
     assert.equal(prepared, 1); assert.equal(f.adapter.requests.length, 0);
-    const end = f.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end');
+    const end = (await f.agent.session.readEvents()).findLast(event => event.type === 'turn/end');
     assert.equal(end?.type, 'turn/end');
     if (end?.type === 'turn/end') { assert.equal(end.data.reason.kind, 'error'); assert.match(JSON.stringify(end.data), /step owner is unavailable/); }
   } finally { await f.cleanup(); }
+});
+
+test('a changed consultation policy or removed owner during preparation cannot send through a stale route', async () => {
+  for (const mismatch of ['consult-to-execute', 'execute-to-consult', 'consult-to-native'] as const) {
+    let disposed = 0;
+    const f = await fixture([() => text('UNEXPECTED_REQUEST')], {
+      isDeliverySession: () => false,
+      selectModel: () => ({ model: { provider: 'fixture', model: 'owner-one' },
+        ...(mismatch === 'execute-to-consult' ? {} : { toolPolicy: 'consult' as const }) }),
+      prepare: async () => mismatch === 'consult-to-native' ? undefined : lease(undefined, {
+        ...(mismatch === 'execute-to-consult' ? { toolPolicy: 'consult' as const } : {}),
+        dispose: () => { disposed++; },
+      }),
+    }, { toolsMode: 'ptc' });
+    try {
+      await f.send('policy changed');
+      assert.equal(f.adapter.requests.length, 0, mismatch);
+      assert.equal(f.selection.current?.model, 'native-model');
+      assert.equal(disposed, mismatch === 'consult-to-native' ? 0 : 1);
+      const end = (await f.agent.session.readEvents()).findLast(event => event.type === 'turn/end');
+      assert.equal(end?.data.reason.kind, 'error');
+    } finally { await f.cleanup(); }
+  }
 });
 
 test('failed step authorization still finishes and releases the lease exactly once', async () => {
@@ -362,7 +394,7 @@ test('unloading a plain native turn does not cancel it', async () => {
     const sending = f.send('plain native turn'); await entered.promise;
     const closing = f.dispose();
     release.resolve(); await Promise.all([sending, closing]);
-    const end = f.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end');
+    const end = (await f.agent.session.readEvents()).findLast(event => event.type === 'turn/end');
     if (end?.type === 'turn/end') assert.equal(end.data.reason.kind, 'completed');
   } finally { release.resolve(); await f.cleanup(); }
 });
@@ -473,14 +505,15 @@ test('unload during deferred None lookup preserves the original native submissio
     const sending = f.send('ordinary text while None'); await entered.promise;
     const closing = f.dispose(); release.resolve(); await Promise.all([sending, closing]);
     assert.equal(f.adapter.requests.length, 1);
-    const end = f.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end');
+    const end = (await f.agent.session.readEvents()).findLast(event => event.type === 'turn/end');
     if (end?.type === 'turn/end') assert.equal(end.data.reason.kind, 'completed');
   } finally { release.resolve(); await f.cleanup(); }
 });
 
 test('unload cancels a synchronously identified pending workflow owner before a slow prepare completes', async () => {
   const entered = deferred();
-  const f = await fixture([], { isDeliverySession: () => false, ownsPendingTurn: () => true,
+  const f = await fixture([() => text('native after cancellation')], {
+    offered: ['workflow_fixture'], isDeliverySession: () => false, ownsPendingTurn: () => true,
     prepare: async (_agent, _key, _request, signal) => {
       entered.resolve(); await new Promise<void>(resolve => signal!.addEventListener('abort', () => resolve(), { once: true }));
       signal!.throwIfAborted(); return undefined;
@@ -490,8 +523,12 @@ test('unload cancels a synchronously identified pending workflow owner before a 
     const sending = f.send('pending owned preparation'); await entered.promise;
     await f.dispose(); await sending;
     assert.equal(f.adapter.requests.length, 0);
-    const end = f.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end');
-    if (end?.type === 'turn/end') assert.equal(end.data.reason.kind, 'aborted');
+    const end = (await f.agent.session.readEvents()).findLast(event => event.type === 'turn/end');
+    assert.equal(end?.data.reason.kind, 'aborted');
+    assert.equal(f.selection.current?.model, 'native-model', 'a cancelled pending owner must restore native selection');
+    assert.equal(f.agent.ctx.tools.get('workflow_fixture', f.agent), undefined, 'pending tool contracts must be disposed');
+    await f.send('plain native continuation');
+    assert.equal(f.adapter.requests[0]?.model, 'native-model');
   } finally { await f.cleanup(); }
 });
 
@@ -512,7 +549,7 @@ test('None awaiting the previous owner settlement survives unload before its pre
     assert.equal(prepares, 1, 'the classified None path goes directly to the existing native sink');
     assert.equal(f.adapter.requests.length, 2);
     assert.doesNotMatch(visibleText(f.adapter.requests[1]!), /WORKFLOW_OWNER_CONTEXT/, 'the plain request must not retain employee instructions after unload');
-    const end = f.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end');
+    const end = (await f.agent.session.readEvents()).findLast(event => event.type === 'turn/end');
     if (end?.type === 'turn/end') assert.equal(end.data.reason.kind, 'completed');
   } finally { releaseFinish.resolve(); await f.cleanup(); }
 });
@@ -520,7 +557,7 @@ test('None awaiting the previous owner settlement survives unload before its pre
 const visibleText = (request: GenerateOptions): string => request.messages.flatMap(message => message.content
   .flatMap(block => block.type === 'text' ? [block.text] : [])).join('\n');
 const wireMessages = (request: GenerateOptions) => request.messages.map(message => ({ role: message.role, content: message.content }));
-const persistedRoundtrip = (session: Session, events: readonly SessionEvent[]): Session => {
+const persistedRoundtrip = (ctx: Context, session: Session, events: readonly SessionEvent[]): Session => {
   const rows = JSON.parse(JSON.stringify([
     sessionFormatCatalog.encodeCurrentHeader({ ...session.header, delegationDepth: session.header.delegationDepth ?? 0 } as unknown as SessionFormatHeader, session.inheritedEventCount),
     ...events.map(event => sessionFormatCatalog.encodeCurrentEvent(event as unknown as SessionFormatEvent)),
@@ -528,8 +565,9 @@ const persistedRoundtrip = (session: Session, events: readonly SessionEvent[]): 
   const restore = sessionFormatCatalog.createRestore(rows[0], { recovery: 'strict', validation: 'current' });
   for (const row of rows.slice(1)) restore.decodeRow(row);
   const artifact = restore.finish();
-  return Session.fromRestore(session.id, artifact.events as unknown as readonly SessionEvent[], artifact.header as unknown as SessionHeader,
+  const log = checkSessionLog(session.id, artifact.header as unknown as SessionHeader, artifact.events as unknown as readonly SessionEvent[],
     SessionLogOffset(artifact.inheritedEventCount), 'detached');
+  return DetachedSession.fromData(new ArraySessionData(log, ctx.sessionData), { mode: 'restore' });
 };
 
 test('unchanged employee and knowledge definitions appear once and retain the preceding native request prefix', async () => {
@@ -566,8 +604,9 @@ test('native compaction dropping the retained role and task definitions rehydrat
   }, { inHistory: true });
   try {
     await f.send('before compact');
+    const events = await f.agent.session.readEvents();
     for (const seq of [...f.agent.session.surface.nodes]) {
-      const event = f.agent.session.eventAt(seq);
+      const event = events[seq];
       if (event?.type !== 'user/message' || !event.data.content.some(block => block.type === 'text' && (block.text.includes(roleBody) || block.text.includes(taskBody)))) continue;
       f.agent.session.append('compaction/prune', { shadowedRange: { start: seq, end: seq }, shadowedSeqs: [seq], shadowedTokenCount: 0 });
       f.agent.session.append('user/message', createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'NATIVE_COMPACT_SUMMARY' }] }), {
@@ -590,8 +629,10 @@ test('native automatic compaction inside the pre-step waterfall cannot drop the 
   }, { inHistory: true });
   try {
     f.ctx.on('agent/pre-step', async (payload, next) => {
-      if (payload.turn === 2) for (const seq of [...f.agent.session.surface.nodes]) {
-        const event = f.agent.session.eventAt(seq);
+      if (payload.turn !== 2) return next();
+      const events = await f.agent.session.readEvents();
+      for (const seq of [...f.agent.session.surface.nodes]) {
+        const event = events[seq];
         if (event?.type !== 'user/message' || !event.data.content.some(block => block.type === 'text' && (block.text.includes(roleBody) || block.text.includes(taskBody)))) continue;
         f.agent.session.append('compaction/prune', { shadowedRange: { start: seq, end: seq }, shadowedSeqs: [seq], shadowedTokenCount: 0 });
         f.agent.session.append('user/message', createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'AUTOMATIC_NATIVE_SUMMARY' }] }), {
@@ -623,7 +664,7 @@ test('switching owner or choosing None retires only plugin context while retaini
   }) : undefined }, { inHistory: true });
   try {
     await f.send('original user question');
-    const firstContext = f.agent.session.snapshotEvents().find(event => event.type === 'user/message'
+    const firstContext = (await f.agent.session.readEvents()).find(event => event.type === 'user/message'
       && JSON.stringify(event.data.content).includes('PRIVATE_FIRST_OWNER'))!;
     const original = JSON.stringify(firstContext);
     selected = 'SECOND_OWNER'; await f.send('second user question'); selected = undefined; await f.send('native question');
@@ -634,9 +675,10 @@ test('switching owner or choosing None retires only plugin context while retaini
     assert.doesNotMatch(visibleText(f.adapter.requests[2]!), /PRIVATE_(FIRST|SECOND)_(OWNER|KNOWLEDGE)/);
     for (const body of ['NATIVE_PERMISSION_CONTEXT', 'original user question', 'first answer', 'second answer']) assert.ok(visibleText(f.adapter.requests[2]!).includes(body));
     assert.equal(JSON.stringify(firstContext), original, 'the original audit record stays immutable');
-    const events = f.agent.session.snapshotEvents();
+    const events = await f.agent.session.readEvents();
     assert.ok(events.some(event => event.type === 'compaction/prune'));
-    const replay = Session.create(SessionId('workflow-context-replay'), events);
+    const log = checkSessionLog(SessionId('workflow-context-replay'), undefined, events, undefined, 'snapshot');
+    const replay = DetachedSession.fromData(new ArraySessionData(log, f.ctx.sessionData), { mode: 'create' });
     assert.deepEqual(replay.deriveMessages(), f.agent.session.deriveMessages(), 'official Session replays without plugin-only interpreters');
   } finally { await f.cleanup(); }
 });
@@ -652,7 +694,7 @@ test('a changed knowledge snapshot does not rewrite the separate stable employee
   }) });
   try {
     await f.send('first');
-    const roleContext = f.agent.session.snapshotEvents().find(event => event.type === 'user/message'
+    const roleContext = (await f.agent.session.readEvents()).find(event => event.type === 'user/message'
       && JSON.stringify(event.data.content).includes('UNCHANGED_ROLE_BODY'))!;
     data = 'SECOND_KNOWLEDGE_VERSION'; await f.send('second');
     assert.equal(f.adapter.requests.length, 2);
@@ -719,11 +761,11 @@ test('restored standalone identity retires on new owner, None and unload while n
       agent.session.append('user/message', createUserMessage({ source: { kind: 'user' },
         content: [{ type: 'text', text: 'ORIGINAL_NATIVE_USER_TEXT' }] }), { surfaceOp: 'append' });
       agent.session.append('assistant/message', { turn: 0, step: 0, stream: [], message: createAssistantMessage({
-        source: { kind: 'model', provider: 'fixture', model: 'native-model' }, content: [{ type: 'text', text: 'ORIGINAL_NATIVE_ANSWER' }],
+        source: { provider: 'fixture', model: 'native-model' }, content: [{ type: 'text', text: 'ORIGINAL_NATIVE_ANSWER' }],
       }) }, { surfaceOp: 'append' });
     } });
     try {
-      const originalEvents = f.agent.session.snapshotEvents();
+      const originalEvents = await f.agent.session.readEvents();
       if (boundary === 'unload') await f.dispose();
       await f.send('ordinary native continuation');
       assert.equal(f.adapter.requests.length, 1);
@@ -734,7 +776,7 @@ test('restored standalone identity retires on new owner, None and unload while n
       assert.match(request, /ORIGINAL_NATIVE_USER_TEXT/); assert.match(request, /ORIGINAL_NATIVE_ANSWER/);
       if (boundary === 'new-owner') assert.match(request, /NEW_EMPLOYEE_BODY/);
       assert.equal(prepares, ['unload', 'delivery'].includes(boundary) ? 0 : 1);
-      assert.deepEqual(f.agent.session.snapshotEvents().slice(0, originalEvents.length), originalEvents, 'immutable original history remains available for audit');
+      assert.deepEqual((await f.agent.session.readEvents()).slice(0, originalEvents.length), originalEvents, 'immutable original history remains available for audit');
     } finally { await f.cleanup(); }
   }
 });
@@ -747,8 +789,10 @@ test('async public context observation merges events received during the read an
     readEvents: async (agent, signal) => {
       reads++;
       const observation = await f.ctx.sessionQuery.observeSession(agent.id, { signal, projectionMode: 'none' });
-      const baseline = observation.events; observation[Symbol.dispose]();
-      entered.resolve(); await release.promise; return baseline;
+      try {
+        entered.resolve(); await release.promise;
+        return await observation.data.readEvents(undefined, SessionLogOffset(observation.cursor + 1));
+      } finally { observation[Symbol.dispose](); }
     },
   });
   try {
@@ -765,10 +809,9 @@ test('async public context observation merges events received during the read an
 });
 
 test('production context priming uses the injected public Session query without loading or resuming an Agent', async () => {
-  let inspections = 0;
   const f = await fixture([() => text('native response')], {
-    readEvents: undefined, isDeliverySession: () => false, selectModel: () => undefined, prepare: async () => undefined,
-  }, { existing: true, beforeRegister: (agent, ctx) => {
+    isDeliverySession: () => false, selectModel: () => undefined, prepare: async () => undefined,
+  }, { existing: true, beforeRegister: agent => {
     const restored = [{ name: 'composable-workforce:conversation-workflow', text: 'RESTORED_SCOPE_BEFORE_REGISTRATION' }];
     agent.session.append('user/message', createUserMessage({ source: { kind: 'runtime-context', form: 'snapshot', sections: restored },
       content: [{ type: 'text', text: joinContextSections(restored) }] }), { surfaceOp: 'append' });
@@ -796,7 +839,7 @@ test('restored memory results pair repeated call IDs by turn and step without le
       };
       const invocation = (turn: number, step: number, name: string, body: string) => {
         agent.session.append('assistant/message', { turn, step, stream: [], message: createAssistantMessage({
-          source: { kind: 'model', provider: 'fixture', model: 'same-model' },
+          source: { provider: 'fixture', model: 'same-model' },
           content: [{ type: 'tool-call', id: callId, name, arguments: '{}' }],
         }) }, { surfaceOp: 'append' });
         agent.session.append('tool/call', { turn, step, callId, name, arguments: '{}' });
@@ -812,11 +855,11 @@ test('restored memory results pair repeated call IDs by turn and step without le
       invocation(repeat === 'different-turn' ? 2 : 1, repeat === 'different-turn' ? 1 : 3,
         'worker_memory_search', 'CURRENT_PRIVATE_A_AND_B_BODY');
       agent.session.append('assistant/message', { turn: 2, step: 4, stream: [], message: createAssistantMessage({
-        source: { kind: 'model', provider: 'fixture', model: 'same-model' }, content: [{ type: 'text', text: 'ORIGINAL_NATIVE_ANSWER' }],
+        source: { provider: 'fixture', model: 'same-model' }, content: [{ type: 'text', text: 'ORIGINAL_NATIVE_ANSWER' }],
       }) }, { surfaceOp: 'append' });
     } });
     try {
-      const originalEvents = f.agent.session.snapshotEvents();
+      const originalEvents = await f.agent.session.readEvents();
       await f.send('continue with the current employee');
       assert.equal(f.adapter.requests.length, 1);
       const request = f.adapter.requests[0]!;
@@ -830,7 +873,7 @@ test('restored memory results pair repeated call IDs by turn and step without le
       assert.equal(retired.length, 1, 'only the earlier employee memory result retires');
       if (retired[0]?.role === 'tool') assert.equal(retired[0].toolCallId, callId);
       assert.match(content, new RegExp(current.version));
-      assert.deepEqual(f.agent.session.snapshotEvents().slice(0, originalEvents.length), originalEvents, 'original call/result content and coordinates remain in the immutable audit log');
+      assert.deepEqual((await f.agent.session.readEvents()).slice(0, originalEvents.length), originalEvents, 'original call/result content and coordinates remain in the immutable audit log');
     } finally { await f.cleanup(); }
   }
 });
@@ -848,7 +891,7 @@ test('switching employee retires private A/B tool bodies while unchanged turns r
     try {
       f.ctx.tools.register(tool('native_lookup', async () => 'NATIVE_LOOKUP_RESULT'));
       await f.send('first question');
-      const original = f.agent.session.snapshotEvents().find(event => event.type === 'tool/result' && JSON.stringify(event.data.message.content).includes(`PRIVATE_${layer}_RETRIEVAL_BODY`))!;
+      const original = (await f.agent.session.readEvents()).find(event => event.type === 'tool/result' && JSON.stringify(event.data.message.content).includes(`PRIVATE_${layer}_RETRIEVAL_BODY`))!;
       const archived = JSON.stringify(original);
       await f.send('same owner question');
       assert.match(visibleText(f.adapter.requests[3]!), new RegExp(`PRIVATE_${layer}_RETRIEVAL_BODY`));
@@ -892,13 +935,13 @@ test('memory retirement survives official V4 persistence restore for real-turn N
     });
     try {
       await f.send('ORIGINAL_USER_REQUEST');
-      const originalEvents = f.agent.session.snapshotEvents();
-      assert.doesNotThrow(() => persistedRoundtrip(f.agent.session, originalEvents), 'the original real completed native turn is valid');
+      const originalEvents = await f.agent.session.readEvents();
+      assert.doesNotThrow(() => persistedRoundtrip(f.ctx, f.agent.session, originalEvents), 'the original real completed native turn is valid');
       if (boundary === 'unload') await f.dispose();
       else if (boundary === 'idle-none') { enabled = false; retireWorkflowContexts(f.agent.session, originalEvents); }
       else { enabled = false; await f.send('native after None'); }
-      const events = f.agent.session.snapshotEvents();
-      const restored = persistedRoundtrip(f.agent.session, events);
+      const events = await f.agent.session.readEvents();
+      const restored = persistedRoundtrip(f.ctx, f.agent.session, events);
       const content = JSON.stringify(restored.deriveMessages());
       assert.match(content, /ORIGINAL_USER_REQUEST/); assert.match(content, /ORIGINAL_DELIVERED_ANSWER/);
       assert.doesNotMatch(content, /RETIRING_EMPLOYEE|RETIRING_C_KNOWLEDGE/);
@@ -907,7 +950,7 @@ test('memory retirement survives official V4 persistence restore for real-turn N
       assert.deepEqual(events.slice(0, originalEvents.length), originalEvents, 'neither restore nor retirement changes original audit entries');
       if (boundary === 'idle-none') {
         await f.send('continue after the idle selection');
-        const next = persistedRoundtrip(f.agent.session, f.agent.session.snapshotEvents());
+        const next = persistedRoundtrip(f.ctx, f.agent.session, await f.agent.session.readEvents());
         assert.doesNotMatch(JSON.stringify(next.deriveMessages()), /RETAINED_PRIVATE_MEMORY_RESULT/, 'the next real turn safely retires deferred results before requesting the native model');
         assert.doesNotMatch(visibleText(f.adapter.requests.at(-1)!), /RETAINED_PRIVATE_MEMORY_RESULT/);
       }
@@ -924,7 +967,7 @@ test('stream observation receives native chunks unchanged and an observer failur
   try {
     await f.send('stream');
     assert.deepEqual(observed, script); assert.equal(errors.length, 1);
-    const message = f.agent.session.snapshotEvents().findLast(event => event.type === 'assistant/message');
+    const message = (await f.agent.session.readEvents()).findLast(event => event.type === 'assistant/message');
     assert.ok(message && message.type === 'assistant/message' && JSON.stringify(message.data.message.content).includes('native streaming body'));
   } finally { await f.cleanup(); }
 });
@@ -952,7 +995,8 @@ test('official DeepSeek wire serialization preserves the native prefix and forma
       id, systemPromptUpdate: 'in-history' as const, toolUpdate: 'in-history' as const,
     })) });
     const adapter = new DeepSeekAdapter({ options: () => options, resolveAuth: async () => ({ headers: {} }),
-      resolveUserId: () => 'local-context-wire-no-account', prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
+      resolveUserId: () => '00000000-0000-4000-8000-000000000001' as ReturnType<DeepSeekAdapterOptions['resolveUserId']>,
+      prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
     });
     for (const request of f.adapter.requests) await assert.rejects(async () => {
       for await (const _chunk of adapter.stream({ ...request, provider: 'loopback-only', signal: AbortSignal.timeout(5000) })) { /* capture endpoint never generates tokens */ }
@@ -1011,7 +1055,7 @@ for (const kind of ['marker', 'reserved-text'] as const) test(`a new temporary o
     f.agent.steer(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: late }] }));
     complete.resolve(); await sending;
     assert.equal(f.adapter.requests.length, 1, 'the new owner request reaches no model under the previous owner');
-    assert.match(JSON.stringify(f.agent.session.snapshotEvents()), /当前轮次负责人已确定/);
+    assert.match(JSON.stringify(await f.agent.session.readEvents()), /当前轮次负责人已确定/);
     assert.equal(JSON.stringify(f.agent.session.deriveMessages()).includes('DIFFERENT_EMPLOYEE_REQUEST'), false);
   } finally { complete.resolve(); await f.cleanup(); }
 });
@@ -1102,6 +1146,6 @@ test('a native model selection made during an owned turn waits until None while 
     assert.equal(f.selection.current?.model, 'native-updated');
     owned = false; await f.send('None uses the pending native selection');
     assert.equal(f.adapter.requests.length, 3);
-    assert.equal(f.agent.session.snapshotEvents().filter(event => event.type === 'turn/end' && event.data.reason.kind === 'error').length, 0);
+    assert.equal((await f.agent.session.readEvents()).filter(event => event.type === 'turn/end' && event.data.reason.kind === 'error').length, 0);
   } finally { await f.cleanup(); }
 });

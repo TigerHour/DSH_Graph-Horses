@@ -12,7 +12,7 @@
 
 该能力遵守 [ADR-001](../decisions/001-official-plugin-boundary.md)：只使用插件自己的数据目录和官方公开服务，不修改 Harness，不直接操作原生 Session 数据库。
 
-公开接入以已声明的 `@deepseek-ai/dsh-llm@0.2.1-alpha.2` 为依据，使用导出的 `LlmRuntime.stream(GenerateOptions)`，以 `provider`、`model`、`reasoningEffort`、`system`、`messages` 和 `signal` 发起单次请求；负责人默认模型通过现有 Session Controller 读取。官方源位置见 [LLM 服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-alpha.2/packages/llm/llm/src/index.ts)与 [GenerateOptions](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-alpha.2/packages/llm/llm/src/types.ts)。知识仓储、管理员队列和扩展后的 `worker_memory_search` 是本插件能力，不是新增的宿主官方接口。
+公开接入以已声明的 `@deepseek-ai/dsh-llm@0.3.0-rc.2` 为依据，使用导出的 `LlmRuntime.stream(GenerateOptions)`，以 `provider`、`model`、`reasoningEffort`、`system`、`messages` 和 `signal` 发起单次请求；负责人默认模型通过 `modelController.catalog().default` 读取。官方源位置见 [LLM 服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/llm/llm/src/index.ts)与 [GenerateOptions](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/llm/llm/src/types.ts)。知识仓储、管理员队列和扩展后的 `worker_memory_search` 是本插件能力，不是新增的宿主官方接口。
 
 ## 知识归属与目录
 
@@ -123,7 +123,7 @@ B/C 用同一个快照版本发布，未受影响知识原样保留。读者通�
 
 团队共享库模型绑定唯一负责人实际使用的 `provider`、`model` 和推理配置，私库影子整理员绑定员工模型；不单设整理模型配置。负责人调整模型后，后续编纂使用新选择。负责人缺失、存在多名负责人或模型不可用时，不猜测其他模型，保留资料并等待有效配置。
 
-这里的负责人按团队协作树中唯一顶级成员确定。`override` 复制负责人选择；`inherit` 与工作 agent 一样通过官方 `sessionController.modelCatalog().default` 解析 DSH 当前默认模型。默认缺失或不可用时不另选模型。只更换模型不会立即产生收费编纂，后续增量使用新模型。启动只本地归档 A 并记录检查点基线；编纂失败保留 A 和上一份完整快照，不因无关状态事务反复重试，等待相关新检查点、实际资料变化或显式重试。
+这里的负责人按团队协作树中唯一顶级成员确定。`override` 复制负责人选择；`inherit` 与工作 agent 一样通过官方 `modelController.catalog().default` 解析 DSH 当前默认模型。默认缺失或不可用时不另选模型。只更换模型不会立即产生收费编纂，后续增量使用新模型。启动只本地归档 A 并记录检查点基线；编纂失败保留 A 和上一份完整快照，不因无关状态事务反复重试，等待相关新检查点、实际资料变化或显式重试。
 
 资料事件不等于模型调用。待验收、失败、取消、阻塞及需要重新验证的状态先本地归档，不再各自触发付费编纂；有效验收定稿与最新执行一致后才合批，子任务随主任务验收合并。每轮回复、工具步骤、用量和重试启动均不是新检查点。业务启动只准备已有知识或A元数据，不等待模型队列。显式上传、删除、用户确认及授权专业资料的实际变化仍按增量处理。员工私有来源只进入本人的专属库；团队共享成果正文仍有验收门槛。URL只保存引用，不自动抓取；项目文件由执行时的授权读取取得。
 

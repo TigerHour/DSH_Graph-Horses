@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { WorkforceStore } from '../src/domain/store.js';
 import { WorkService } from '../src/work/service.js';
 import type { WorkTask } from '../src/work/types.js';
 import { createBlankModules } from '../src/domain/seed.js';
 import { KnowledgeRepository } from '../src/knowledge/repository.js';
 import { KnowledgeEngine } from '../src/knowledge/engine.js';
 import type { KnowledgeCompilation, KnowledgeCompileRequest, KnowledgeCompiler, KnowledgeInput, KnowledgeSpace } from '../src/knowledge/types.js';
+import { createIsolatedKnowledgeStore } from './fixtures/knowledge-store.js';
 
 function compilation(request: KnowledgeCompileRequest): KnowledgeCompilation {
   return { entries: [{ id: 'detail', title: 'Detailed knowledge', content: request.sources.map(item => item.text).join('\n'), citations: request.sources.map(source => ({ sourceId: source.id, sourceVersion: source.version, startLine: 1, endLine: 1 })) }], overview: [{ id: 'map', title: 'Concept map', summary: 'Read the details before making a decision.', entryIds: ['detail'] }] };
@@ -19,8 +18,7 @@ const knowledgeDirectory = (repository: KnowledgeRepository, space: KnowledgeSpa
   ...(space.kind === 'template' ? ['templates', space.teamId] : ['projects', space.projectId!, 'teams', space.teamId]),
   ...(space.memberId ? ['employees', space.memberId] : ['team']));
 async function fixture(t: { after: (fn: () => Promise<void>) => void }, compiler?: KnowledgeCompiler, templateSources: KnowledgeInput[] = [], enabled?: { template: boolean; project: boolean }) {
-  const root = await mkdtemp(join(tmpdir(), 'workforce-knowledge-engine-'));
-  const store = await WorkforceStore.open(join(root, 'state.json'));
+  const { root, store } = await createIsolatedKnowledgeStore('workforce-knowledge-engine-');
   const modules = createBlankModules(); modules.responsibilities = { mission: 'Lead the research', duties: ['Research'], boundaries: [] }; modules.delivery.acceptanceCriteria = ['Cite evidence']; modules.model = { mode: 'override', provider: 'test', model: 'leader-model' };
   modules.knowledge.sources = [{ id: 'method', title: 'Working method', kind: 'text', value: 'Verify the source before publishing.' }];
   const leader = await store.saveTemplate({ name: 'Leader', status: 'ready', modules });

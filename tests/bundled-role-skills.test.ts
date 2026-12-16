@@ -9,13 +9,15 @@ import SkillRegistry, { isModelInvocable } from '@deepseek-ai/dsh-skill';
 import { BUNDLED_EMPLOYEE_SKILLS, loadEmployeeSkills, registerEmployeeSkills, resolveEmployeeSkill } from '../src/harness/skills.js';
 import { listEmployeeCapabilities } from '../src/harness/capability-catalog.js';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 
 test('all six role presets resolve to registered model-invocable package skills and task-owned helper resources', async t => {
   const skills = await loadEmployeeSkills(resolve('skills'));
   const presets = JSON.parse(await readFile('skills/software-development-presets.json', 'utf8'));
-  const ctx = new Context(); await ctx.plugin(SkillRegistry); await ctx.plugin(SessionProjectionRegistry); await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
+  const ctx = new Context(); await ctx.plugin(SkillRegistry); await ctx.plugin(PersistedSessionDataService);
+  await ctx.plugin(SessionProjectionRegistry); await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
   t.after(() => ctx.fiber.dispose());
   const native = { name: 'unrelated-skill', description: 'other installed plugin', content: 'unrelated' };
   ctx.skills.register(native);

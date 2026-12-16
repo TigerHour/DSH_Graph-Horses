@@ -207,7 +207,7 @@ test('librarian bounds input and never falls back to a different model', async (
 test('a leader following the DSH default uses exactly the same current default route', async () => {
   let selected: any;
   const ctx = {
-    sessionController: { modelCatalog: async () => ({ default: { provider: 'account', model: 'current-default', reasoningEffort: 'high' }, groups: [] }) },
+    modelController: { catalog: async () => ({ default: { provider: 'account', model: 'current-default', reasoningEffort: 'high' }, groups: [] }) },
     llm: { async *stream(options: unknown) { selected = options; yield { type: 'text-delta', index: 0, text: JSON.stringify(result) }; yield { type: 'finish', reason: { kind: 'stop' } }; } },
   };
   const input = request(); input.model = { mode: 'inherit' } as never;

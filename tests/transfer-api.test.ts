@@ -37,7 +37,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   ctx.provide('agents', { get: () => undefined, list: () => [] } as never);
   ctx.provide('workspaceRegistry', { list: () => workspaces } as never);
   let catalog = { groups: [{ id: 'configured-provider', name: '已配置供应商', models: [{ id: 'configured-model', name: '已配置模型' }] }], failures: [] };
-  ctx.provide('sessionController', { modelCatalog: async () => catalog } as never);
+  ctx.provide('modelController', { catalog: async () => catalog } as never);
   t.after(async () => {
     await ctx.fiber.dispose();
     server.closeAllConnections();

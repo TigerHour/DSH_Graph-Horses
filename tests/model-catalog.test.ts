@@ -4,7 +4,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import { listEmployeeModels } from '../src/harness/model-catalog.js';
 
 function context(modelCatalog: () => Promise<unknown>): Context {
-  return { sessionController: { modelCatalog } } as unknown as Context;
+  return { modelController: { catalog: modelCatalog } } as unknown as Context;
 }
 
 test('employee model options project only safe native catalog fields and match the native provider order', async () => {

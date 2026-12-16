@@ -15,10 +15,10 @@ import { apply } from '../src/harness/host.js';
 import type { KnowledgeCompileRequest } from '../src/knowledge/types.js';
 import type { KnowledgeLibraryTarget } from '../src/knowledge/library-api.js';
 import type { EmployeeModules } from '../src/domain/types.js';
+import { createIsolatedKnowledgeStore } from './fixtures/knowledge-store.js';
 
 async function fixture(t: TestContext, sources: EmployeeModules['knowledge']['sources'] = []) {
-  const root = await mkdtemp(join(tmpdir(), 'workforce-knowledge-removal-'));
-  const store = await WorkforceStore.open(join(root, 'state.json'));
+  const { root, store } = await createIsolatedKnowledgeStore('workforce-knowledge-removal-');
   const modules = createBlankModules();
   modules.responsibilities = { mission: 'Research', duties: ['Read evidence'], boundaries: [] };
   modules.model = { mode: 'override', provider: 'fixture', model: 'offline' };

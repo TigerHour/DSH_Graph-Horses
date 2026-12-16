@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session';
+import { checkSessionLog, SessionId } from '@deepseek-ai/dsh-session';
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore, { Session } from '@deepseek-ai/dsh-session-store';
 import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy';
 import PermissionPresets from '@deepseek-ai/dsh-permission-presets';
@@ -10,6 +13,7 @@ import { readNativeEmployeeContext, applyNativeEmployeeContext } from '../src/ha
 
 async function fixture() {
   const ctx = new Context();
+  await ctx.plugin(PersistedSessionDataService);
   await ctx.plugin(SessionStore); await ctx.plugin(SessionProjections);
   await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: '/tmp/native-context-fixture' });
   ctx.provide('shell', { sandboxMode: 'workspace-write' } as never);
@@ -21,7 +25,11 @@ async function fixture() {
     'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
     'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
   } });
-  const agent = (id: string) => ({ ctx, session: Session.create(SessionId(id)) }) as Agent;
+  const agent = (id: string) => {
+    const log = checkSessionLog(SessionId(id), undefined, [], undefined, 'snapshot');
+    const session = Session.fromData(new ArraySessionData(log, ctx.sessionData), { mode: 'create' });
+    return { ctx, session } as Agent;
+  };
   return { ctx, agents, agent };
 }
 

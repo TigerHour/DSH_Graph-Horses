@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent';
 import { boundContextSummary, createUserMessage, type StreamChunk, type UserMessage } from '@deepseek-ai/dsh-llm';
-import type { SessionEvent } from '@deepseek-ai/dsh-session';
+import { SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-session-query';
 import type {} from '@deepseek-ai/dsh-tool-skill';
 import type { PromptAssembly, PromptPresentation } from '@deepseek-ai/dsh-system-prompt';
@@ -147,13 +147,14 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
     const value = observation(agent.id);
     if (value.priming) await value.priming;
     if (value.primed && !refresh) return;
-    const read = deps.readEvents ?? (sessionQuery ? async (target: Agent, abort?: AbortSignal) => {
-      const observed = await sessionQuery.observeSession(target.id, { signal: abort, projectionMode: 'none' });
-      try { return [...observed.events]; } finally { observed[Symbol.dispose](); }
-    } : undefined);
-    // Service-less in-memory compositions observe only their own event feed.
-    // The production plugin already requires the public Session controller.
-    if (!read) { value.primed = true; return; }
+    const read = deps.readEvents ?? (async (target: Agent, abort?: AbortSignal) => {
+      if (!sessionQuery) return target.session.readEvents();
+      const cut = await sessionQuery.observeSession(target.id, { signal: abort, projectionMode: 'none' });
+      // The live read-only view advances after observeSession returns. Pin its
+      // upper bound to the cursor and merge concurrent appends from the feed.
+      try { return await cut.data.readEvents(undefined, SessionLogOffset(cut.cursor + 1)); }
+      finally { cut[Symbol.dispose](); }
+    });
     value.priming = (async () => {
       const baseline = await read(agent, signal);
       // Event subscriptions are installed before the query; do not overwrite
@@ -174,29 +175,25 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
       try { dispose(); } catch (error) { report(error); }
     }
   };
-  const eventsFor = (turn: TurnState): SessionEvent[] => {
-    const result: SessionEvent[] = [];
-    for (const event of turn.agent.session.snapshotEvents()) {
-      if (event.seq < turn.startSeq) continue;
-      result.push(event);
-      if (event.type === 'turn/end' && event.data.turn === turn.turn) break;
-    }
-    return result;
-  };
-  const settle = (turn: TurnState): Promise<void> => {
+  const settle = (turn: TurnState, endSeqExclusive = turn.agent.session.seq): Promise<void> => {
     if (turn.settling) return turn.settling;
     turn.ended = true;
     releaseTools(turn);
     const owner = agentState(turn.agent);
     const previous = owner.settlement;
-    const events = eventsFor(turn);
+    // Freeze the boundary now, before an earlier lease finishes or the
+    // native loop starts a queued turn. Only a finish callback needs events.
     turn.settling = previous.then(async () => {
       // Teardown may start while prepare is still observing cancellation.
       await turn.preparing?.catch(() => undefined);
-      if (turn.selection && turn.nativeSelection && owner.current === turn) select(turn.agent, turn.nativeSelection);
       const lease = turn.lease;
-      try { await lease?.finish?.(events); }
-      finally {
+      try {
+        if (turn.selection && turn.nativeSelection && owner.current === turn) select(turn.agent, turn.nativeSelection);
+        if (lease?.finish) {
+          const events = await turn.agent.session.readEvents(SessionLogOffset(turn.startSeq), endSeqExclusive);
+          await lease.finish(events);
+        }
+      } finally {
         try { await lease?.dispose?.(); }
         finally { turn.lease = undefined; turn.assembly = undefined; turn.incoming = []; }
       }
@@ -206,17 +203,15 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
   };
   const turnFor = (agent: Agent): TurnState | undefined => {
     if (closed || deps.isDeliverySession(agent.id)) return undefined;
-    const events = agent.session.snapshotEvents();
-    const start = events.findLast(event => event.type === 'turn/start');
-    if (!start || start.type !== 'turn/start'
-      || events.some(event => event.seq > start.seq && event.type === 'turn/end' && event.data.turn === start.data.turn)) return undefined;
+    const { openTurnStartSeq: startSeq, lastTurn } = agentRegistry.turnBoundaryOf(agent.session);
+    if (startSeq === null) return undefined;
     const owner = agentState(agent);
-    if (owner.current?.startSeq === start.seq) return owner.current.ended ? undefined : owner.current;
+    if (owner.current?.startSeq === startSeq) return owner.current.ended ? undefined : owner.current;
     if (owner.current && !owner.current.ended) void settle(owner.current);
     const previousNativeSelection = owner.current?.lease ? owner.current.nativeSelection : undefined;
     const turn: TurnState = {
       nativeSelection: previousNativeSelection,
-      agent, turn: start.data.turn, startSeq: start.seq, key: `${agent.id}:${start.seq}`,
+      agent, turn: lastTurn, startSeq, key: `${agent.id}:${startSeq}`,
       incoming: [], prepared: false, toolDisposers: [], offeredTools: new Set(), reassembling: false, ended: false, selected: false,
     };
     owner.current = turn;
@@ -229,11 +224,13 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
   const prepare = (turn: TurnState, signal?: AbortSignal): Promise<void> => {
     if (turn.preparing) return turn.preparing;
     turn.preparing = (async () => {
-      const pendingMessages = turn.incoming.length ? turn.incoming : turn.agent.session.snapshotEvents()
-        .filter(event => event.seq >= turn.startSeq && event.type === 'user/message')
-        .map(event => event.data as UserMessage);
-      turn.ownsPending = pendingMessages.some(message => message.source.kind === 'user' && deps.isTemporaryEmployeeRequest?.(turn.agent, userText([message])))
-        || deps.ownsPendingTurn?.(turn.agent, userText(pendingMessages));
+      // Inbox claims precede assembly. A resumed turn may only have logged
+      // input, in which case read the current turn once, never the whole log.
+      const messages = turn.incoming.length ? turn.incoming : (await turn.agent.session.readEvents(SessionLogOffset(turn.startSeq)))
+        .filter(event => event.type === 'user/message').map(event => event.data);
+      const request = userText(messages);
+      turn.ownsPending = messages.some(message => message.source.kind === 'user' && deps.isTemporaryEmployeeRequest?.(turn.agent, userText([message])))
+        || deps.ownsPendingTurn?.(turn.agent, request);
       await agentState(turn.agent).settlement;
       if (turn.selectionError) throw turn.selectionError;
       signal?.throwIfAborted();
@@ -244,11 +241,7 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
         retire(turn.agent);
         turn.prepared = true; return;
       }
-      // Inbox claims precede assembly; logged user/message is a resume fallback.
-      const messages = turn.incoming.length ? turn.incoming : turn.agent.session.snapshotEvents()
-        .filter(event => event.seq >= turn.startSeq && event.type === 'user/message')
-        .map(event => event.data as UserMessage);
-      turn.lease = await deps.prepare(turn.agent, turn.key, userText(messages), signal, { userMessages: messages.filter(message => message.source.kind === 'user'), modelSelection: turn.selection });
+      turn.lease = await deps.prepare(turn.agent, turn.key, request, signal, { userMessages: messages.filter(message => message.source.kind === 'user'), modelSelection: turn.selection });
       // None is still the native sender even if uninstall raced an async
       // project lookup. It must reach the original sink without cancellation.
       if (!turn.lease && closed) {
@@ -258,6 +251,10 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
       signal?.throwIfAborted();
       if (closed || turn.ended) throw new Error('工作流对话服务已关闭');
       const lease = turn.lease;
+      // PTC keeps its run_code transport even when no employee tools were
+      // offered. An empty tool set cannot prove that consultation still holds.
+      if (turn.selection && !lease) throw new Error('本轮负责人在准备期间发生变化，请重新发送');
+      if (lease && turn.toolPolicy !== lease.toolPolicy) throw new Error('本轮工具使用模式在准备期间发生变化，请重新发送');
       if (lease && !turn.selection) throw new Error('岗位模型尚未在原生步骤准备前选定，请重新发送');
       if (lease && turn.selection && !sameModel(lease.model, turn.selection)) throw new Error('岗位模型在本轮准备期间发生变化，请重新发送');
       turn.roleDefinition = lease && workflowContextDefinition(lease.prompt, lease.contextKey);
@@ -382,14 +379,16 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
     return result;
   }));
   hooks.push(ctx.on('session/event', (session, event) => {
-    observation(session.id).events.set(event.seq, event);
+    // primeEvents creates the cache before its first read. Unrelated and
+    // delivery sessions must not allocate a parallel event log here.
+    observed.get(session.id)?.events.set(event.seq, event);
     const turn = agents.get(session.id)?.current;
     if (turn && turn.selection && event.type === 'model/selection' && !selectingModel) {
       turn.nativeSelection = event.data;
       // Session publication is observe-only and forbids reentrant append.
       queueMicrotask(() => { if (!closed && !turn.ended && turn.selection) select(turn.agent, turn.selection); });
     }
-    if (turn && event.type === 'turn/end' && event.data.turn === turn.turn) void settle(turn);
+    if (turn && event.type === 'turn/end' && event.data.turn === turn.turn) void settle(turn, SessionLogOffset(event.seq + 1));
   }));
   hooks.push(ctx.on('session/disposed', session => { observed.delete(session.id); }));
   hooks.push(ctx.on('agent/assistant-stream', ({ agent, frame }) => {
@@ -406,14 +405,18 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
   return () => closing ??= (async () => {
     closed = true;
     const owned = [...agents.values()].flatMap(owner => owner.current && !owner.current.ended
-      && (owner.current.lease || (!owner.current.prepared && owner.current.preparing)) ? [owner.current] : []);
-    // Cancel only turns this adapter owns; plain native conversations are untouched.
-    for (const turn of owned) if (turn.lease || turn.ownsPending === true) turn.agent.cancel({ kind: 'user' });
+      && (owner.current.selection || owner.current.lease || (!owner.current.prepared && owner.current.preparing)) ? [owner.current] : []);
+    // Selecting the route also installs tool contracts before async prepare.
+    // Even if cancellation prevents a lease, settle must undo those effects.
+    const cancelled = new Set(owned.filter(turn => turn.selection || turn.lease || turn.ownsPending === true));
+    for (const turn of cancelled) turn.agent.cancel({ kind: 'user' });
     for (const dispose of hooks.splice(0).reverse()) { try { dispose(); } catch (error) { report(error); } }
     await Promise.all(owned.map(async turn => {
       await turn.preparing?.catch(() => undefined);
-      if (!turn.lease) return;
-      turn.agent.cancel({ kind: 'user' });
+      if (!cancelled.has(turn)) {
+        if (!turn.lease) return; // A deferred native-only lookup must not cancel its sender.
+        turn.agent.cancel({ kind: 'user' });
+      }
       await turn.agent.whenIdle().catch(report);
       await settle(turn);
     }));

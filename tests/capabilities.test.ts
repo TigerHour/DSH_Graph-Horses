@@ -10,7 +10,8 @@ import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry';
 import AgentRegistry from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
 import LlmRuntime, { LlmAdapter, ToolCallId, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm';
-import SessionStore from '@deepseek-ai/dsh-session';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore from '@deepseek-ai/dsh-session-store';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -70,7 +71,8 @@ async function fixture(t: TestContext, steps: ConstructorParameters<typeof Scrip
   const adapter = new Scripted(steps), ctx = new Context();
   ctx.baseUrl = new URL('../', import.meta.url).href;
   if (presets) await ctx.plugin(Loader);
-  await ctx.plugin(LlmRuntime); await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
+  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
+  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
   if (nativePolicy) {
     await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: projectRoot });
@@ -81,7 +83,7 @@ async function fixture(t: TestContext, steps: ConstructorParameters<typeof Scrip
   await ctx.plugin(FileObservation);
   await ctx.plugin(WorkingDirectory); await ctx.plugin(SkillRegistry); await ctx.plugin(WebRuntime);
   if (!presets) { await ctx.plugin(FileTools); await ctx.plugin(WebTools); }
-  await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
   ctx.llm.registerAdapter(['fixture'], adapter);
   const sessions: string[] = [];
   ctx.provide('workspaceRegistry', { get: (id: string) => id === project.id ? { sessionIds: sessions, attachSession: async (id: string) => { sessions.push(id); } } : undefined } as never);

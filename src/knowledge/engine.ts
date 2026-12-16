@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { WorkforceStore } from '../domain/store.js';
 import type { EmployeeModules, EmployeeTemplate, ModelModule, ProjectEmployee, WorkforceState } from '../domain/types.js';
 import { WorkforceError } from '../domain/errors.js';
-import { KnowledgeRepository } from './repository.js';
+import { KnowledgeRepository, knowledgeSourceFingerprint } from './repository.js';
 import { knowledgeNavigation, knowledgeSnapshotCitations } from './navigation.js';
 import type { KnowledgeCompilationAttempt, KnowledgeCompilationTrace, KnowledgeCompiler, KnowledgeEntry, KnowledgeInput, KnowledgeSnapshot, KnowledgeSource, KnowledgeSpace } from './types.js';
 import type { ContextDocument } from './context.js';
@@ -388,16 +388,18 @@ export class KnowledgeEngine {
           await this.repository.ingest(plan.space, input, () => this.spaceActive(plan.space));
         }
         if (!this.spaceActive(plan.space)) continue;
-        const fingerprint = await this.repository.fingerprint(plan.space);
+        // Bind both watermarks to one A read. A later external upload must still look new next time.
+        const sources = await this.repository.sources(plan.space);
+        const fingerprint = knowledgeSourceFingerprint(sources);
         await this.repository.checkpointSourceManifest(plan.space, fingerprint, () => this.spaceActive(plan.space));
         if (!this.spaceActive(plan.space)) continue;
-        await this.seedBundledKnowledge(plan, fingerprint);
+        await this.seedBundledKnowledge(plan, fingerprint, sources);
         const changed = this.observed.has(spaceKey) ? this.observed.get(spaceKey) !== fingerprint : allowCompile;
         this.observed.set(spaceKey, fingerprint);
         // Native strict-incremental compilation batches model work at business
         // checkpoints. Legacy injected compilers retain their event contract.
         const strict = this.compiler.incrementalVersion === 1;
-        const explicitFingerprint = digest((await this.repository.sources(plan.space)).filter(isExplicitKnowledgeInput).map(source => [source.id, source.version, source.hash]).sort());
+        const explicitFingerprint = digest(sources.filter(isExplicitKnowledgeInput).map(source => [source.id, source.version, source.hash]).sort());
         const explicitChanged = this.explicitObserved.has(spaceKey) && this.explicitObserved.get(spaceKey) !== explicitFingerprint;
         this.explicitObserved.set(spaceKey, explicitFingerprint);
         let phaseChanged = false;
@@ -413,7 +415,7 @@ export class KnowledgeEngine {
         if (!allowCompile || this.closing || !plan.group.active || !eligible) continue;
         const latest = plans(this.currentState()).find(item => key(item.space) === spaceKey);
         if (!latest?.group.active) { this.retry.delete(spaceKey); continue; }
-        if (!planModel(latest) && (this.compiler.incrementalVersion !== 1 || planIncrementalKnowledge(await this.repository.sources(plan.space), await this.repository.snapshot(plan.space)).needsModel)) { this.retry.delete(spaceKey); continue; }
+        if (!planModel(latest) && (this.compiler.incrementalVersion !== 1 || planIncrementalKnowledge(sources, await this.repository.snapshot(plan.space)).needsModel)) { this.retry.delete(spaceKey); continue; }
         // Source changes during archive get their own next event; do not compile an obsolete A set.
         if (digest(this.admittedInputs(latest)) !== digest(this.admittedInputs(plan))) continue;
         this.requested.delete(spaceKey); this.checkpointRequested.delete(spaceKey);
@@ -422,9 +424,9 @@ export class KnowledgeEngine {
     }
   }
   /** A bundled reference is initialized once; existing publications and user evidence win. */
-  private async seedBundledKnowledge(plan: SpacePlan, fingerprint: string): Promise<void> {
+  private async seedBundledKnowledge(plan: SpacePlan, fingerprint: string, sources: KnowledgeSource[]): Promise<void> {
     if (this.closing || this.disposed || await this.repository.snapshot(plan.space)) return;
-    const compilation = bundledSoftwareKnowledge(await this.repository.sources(plan.space));
+    const compilation = bundledSoftwareKnowledge(sources);
     if (!compilation || !this.spaceActive(plan.space)) return;
     const spaceKey = key(plan.space);
     const active = { signature: this.signature(plan), controller: new AbortController() };
@@ -462,8 +464,7 @@ export class KnowledgeEngine {
     if (!latest?.group.active || this.signature(latest) !== request.signature) return;
     const sources = await this.repository.sources(request.space);
     if (!this.spaceActive(request.space)) return;
-    const fingerprint = await this.repository.fingerprint(request.space);
-    if (!this.spaceActive(request.space)) return;
+    const fingerprint = knowledgeSourceFingerprint(sources);
     if (fingerprint !== request.fingerprint) return;
     const previous = await this.repository.snapshot(request.space);
     const policyVersion = (await this.repository.archivePolicy(request.space)).version;
@@ -624,7 +625,7 @@ export class KnowledgeEngine {
     const sources = enabled ? await this.repository.sources(plan.space) : [];
     let snapshot = enabled ? await this.repository.snapshot(plan.space) : undefined;
     if (snapshot && knowledgeSnapshotCitations(snapshot).some(citation => !sources.some(source => source.id === citation.sourceId))) snapshot = undefined;
-    const fingerprint = enabled ? await this.repository.fingerprint(plan.space) : '';
+    const fingerprint = enabled ? knowledgeSourceFingerprint(sources) : '';
     const compilationAttempts = enabled ? await this.repository.compilationAttempts(plan.space) : [];
     if (enabled && (!this.spaceActive(plan.space) || this.closing || this.disposed)) return this.library(resolved.target);
     const model = planModel(plan);
@@ -644,8 +645,7 @@ export class KnowledgeEngine {
     const snapshot = library.snapshot;
     if (!library.enabled || !snapshot) return { schemaVersion: 1, engine: LLM_WIKI_ENGINE, spaceId, version: snapshot?.version ?? 0, status: library.status, pages: [], graph: { kind: 'semantic', nodes: [], edges: [], communities: [] } };
     if (!this.wikiRuntime) throw new Error('共享 Wiki 引擎未就绪');
-    const sourcesSignature = digest(library.sources.map(source => [source.id, source.version, source.hash]));
-    const activeFingerprint = await this.repository.fingerprint(plan.space);
+    const activeFingerprint = knowledgeSourceFingerprint(library.sources);
     const citedVersions = new Map<string, number>();
     for (const citation of knowledgeSnapshotCitations(snapshot)) {
       if (citedVersions.has(citation.sourceId) && citedVersions.get(citation.sourceId) !== citation.sourceVersion) throw new Error('同一知识快照包含冲突的来源版本');
@@ -657,7 +657,7 @@ export class KnowledgeEngine {
       const version = citedVersions.get(source.id);
       return version && version !== source.version ? this.repository.read(plan.space, 'A', source.id, version) as Promise<KnowledgeSource> : Promise.resolve(source);
     }));
-    const cacheKey = digest(['semantic', spaceId, snapshot.version, snapshot.sourceFingerprint, sourcesSignature]);
+    const cacheKey = digest(['semantic', spaceId, snapshot.version, snapshot.sourceFingerprint, activeFingerprint]);
     let pending = this.wikiViews.get(cacheKey);
     if (!pending) {
       pending = this.wikiRuntime.build({ spaceId, snapshot, sources }, this.wikiAbort.signal);
@@ -668,7 +668,7 @@ export class KnowledgeEngine {
     const view = await pending;
     if (view.spaceId !== spaceId || view.version !== snapshot.version) throw new Error('Wiki 知识空间或快照版本不匹配');
     const current = await this.library(target);
-    if (!current.enabled || current.snapshot?.version !== snapshot.version || digest(current.sources.map(source => [source.id, source.version, source.hash])) !== sourcesSignature) throw new WorkforceError('CONFLICT', '资料已更新，请刷新知识图谱');
+    if (!current.enabled || current.snapshot?.version !== snapshot.version || knowledgeSourceFingerprint(current.sources) !== activeFingerprint) throw new WorkforceError('CONFLICT', '资料已更新，请刷新知识图谱');
     await this.repository.publishWikiProjection(plan.space, view, snapshot.sourceFingerprint, () => !this.closing && !this.disposed && this.spaceActive(plan.space), activeFingerprint);
     return { ...view, status: current.status };
   }

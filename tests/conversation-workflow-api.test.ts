@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
 import { apply } from '../src/harness/host.js';
+import { ARCHITECT_TEMPLATE_ID } from '../src/domain/seed.js';
 import { WorkforceStore } from '../src/domain/store.js';
 import { captureWorkflowTeam } from '../src/domain/workflow-team.js';
 import type { ConversationWorkflowView } from '../src/domain/conversation-workflow.js';
@@ -25,9 +26,18 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, options: { l
   t.after(() => hostCleanupRegistered ? Promise.resolve() : rm(root, { recursive: true, force: true }));
   const projectPath = options.chatWorkspace ? join(root, 'Chat') : root;
   if (options.chatWorkspace) await mkdir(projectPath);
-  const store = await WorkforceStore.open(file); const project = await store.saveProject({ id: 'project-a', name: options.projectTitle ?? '项目甲', rootPath: projectPath });
+  const store = await WorkforceStore.open(file);
+  // The routes use the architect, the product picker entry and the two-person workflow below.
+  // Keep real source writes and disposal, without seeding every unrelated software library per request fixture.
+  await store.transaction(state => {
+    state.teams = [];
+    state.workflowTemplates = [];
+    state.templates = state.templates.filter(template => template.id === ARCHITECT_TEMPLATE_ID || template.id === 'employee-template-product');
+    for (const template of state.templates) template.modules.knowledge.sources = template.modules.knowledge.sources.slice(0, 1);
+  });
+  const project = await store.saveProject({ id: 'project-a', name: options.projectTitle ?? '项目甲', rootPath: projectPath });
   await mkdir(join(root, 'other')); const other = await store.saveProject({ id: 'project-b', name: '项目乙', rootPath: join(root, 'other') });
-  const architect = store.snapshot().templates[0]!;
+  const architect = store.snapshot().templates.find(template => template.id === ARCHITECT_TEMPLATE_ID)!;
   const developer = await store.saveTemplate({ name: '开发人员', modules: architect.modules, status: 'ready' });
   const team = await store.saveTeam({ name: '开发组', members: [{ memberId: 'architect', templateId: architect.id }, { memberId: 'developer', templateId: developer.id, reportsTo: 'architect' }] });
   const workflow = await store.saveWorkflowTemplate({ name: '软件工程', team: captureWorkflowTeam(team, store.snapshot().templates),
@@ -111,7 +121,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, options: { l
     : queuedIdleSessions.has(id) ? { status: 'idle', inbox: { nextTurn: queuedIdleSessions.get(id) === 'nextTurn' ? ['queued-input'] : [], nextStep: queuedIdleSessions.get(id) === 'nextStep' ? ['queued-input'] : [] } }
       : approvalNotices.has(id) ? { status: 'idle', inbox: { nextTurn: [], nextStep: [approvalNotice] } }
       : undefined, list: () => { if (options.failRuntimeCleanup) throw new Error('fixture runtime cleanup failure'); return []; }, values: () => [] } as never);
-  ctx.provide('sessionController', { modelCatalog: async () => ({ groups: [], failures: [] }) } as never);
+  ctx.provide('modelController', { catalog: async () => ({ groups: [], failures: [] }) } as never);
   ctx.provide('skills', { register: () => () => undefined, list: async () => [] } as never);
   ctx.provide('tools', { getAll: () => [], guard: () => () => undefined } as never);
   ctx.provide('systemPrompt', { context: () => () => undefined } as never);

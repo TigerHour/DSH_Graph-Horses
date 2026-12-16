@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { WorkforceStore } from '../src/domain/store.js';
 import { createBlankModules } from '../src/domain/seed.js';
 import { KnowledgeEngine } from '../src/knowledge/engine.js';
 import { KnowledgeRepository } from '../src/knowledge/repository.js';
 import { WorkService } from '../src/work/service.js';
 import type { KnowledgeCompilation, KnowledgeCompileRequest, KnowledgeCompiler } from '../src/knowledge/types.js';
+import { createIsolatedKnowledgeStore } from './fixtures/knowledge-store.js';
 
 function compilation(request: KnowledgeCompileRequest): KnowledgeCompilation {
   const entries = request.sources.map((source, i) => ({ id: `entry-${i}`, title: source.title, content: source.text,
@@ -16,8 +15,7 @@ function compilation(request: KnowledgeCompileRequest): KnowledgeCompilation {
   return { entries, overview: entries.length ? [{ id: 'overview', title: 'Knowledge', summary: 'Candidate evidence', entryIds: entries.map(entry => entry.id) }] : [] };
 }
 async function fixture(t: { after(fn: () => Promise<void>): void }, fail = false, compile?: KnowledgeCompiler) {
-  const root = await mkdtemp(join(tmpdir(), 'workforce-archive-scheduling-'));
-  const store = await WorkforceStore.open(join(root, 'state.json'));
+  const { root, store } = await createIsolatedKnowledgeStore('workforce-archive-scheduling-');
   const modules = createBlankModules();
   modules.responsibilities = { mission: 'Research', duties: ['Research'], boundaries: [] };
   modules.delivery.acceptanceCriteria = ['Review evidence']; modules.model = { mode: 'override', provider: 'test', model: 'offline' };
@@ -37,6 +35,40 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, fail = false
   const run = () => store.createRun({ projectId: project.id, employeeId: employee.id, request: 'Complete a reviewed task' });
   return { store, employee, project, engine, repository, calls, target, space, run };
 }
+
+test('a reference arriving after the archive read remains eligible at the next strict checkpoint', async t => {
+  const f = await fixture(t);
+  const writer = new KnowledgeRepository(f.repository.rootPath);
+  const checkpoint = f.repository.checkpointSourceManifest.bind(f.repository);
+  let inserted = false;
+  t.mock.method(f.repository, 'checkpointSourceManifest', async (space, fingerprint, canWrite) => {
+    await checkpoint(space, fingerprint, canWrite);
+    if (!inserted && space.memberId === f.employee.id) {
+      inserted = true;
+      await writer.ingest(space, { id: 'late', title: 'Late reference', content: 'Concurrent input', provenance: 'upload', verified: false });
+    }
+  });
+  await f.engine.flush();
+  assert.ok(inserted);
+  await f.engine.flush();
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(f.calls[0]!.sources.map(source => source.id), ['late']);
+  assert.equal((await f.repository.snapshot(f.space))?.sourceFingerprint, await writer.fingerprint(f.space));
+});
+
+test('strict archive, compilation and publication each fingerprint the sources they actually read', async t => {
+  const f = await fixture(t);
+  await f.repository.ingest(f.space, { id: 'note', title: 'Reference', content: 'New input', provenance: 'upload', verified: false });
+  const reads = t.mock.method(f.repository, 'sources');
+  const count = () => reads.mock.calls.filter(call => call.arguments[0].memberId === f.employee.id).length;
+  await f.engine.flush();
+  assert.equal(f.calls.length, 1);
+  const changed = count();
+  await f.engine.flush();
+  assert.equal(f.calls.length, 1);
+  // Retirement precedes potential writes. Compilation and locked publication must each read fresh evidence.
+  assert.deepEqual({ changed, unchanged: count() - changed }, { changed: 4, unchanged: 2 });
+});
 
 test('strict automatic compilation waits through running and awaiting-review, then compiles once at acceptance', async t => {
   const f = await fixture(t); const run = await f.run();

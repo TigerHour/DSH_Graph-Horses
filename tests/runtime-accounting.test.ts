@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAssistantMessage, type TokenUsage } from '@deepseek-ai/dsh-llm';
 import type { SessionEvent } from '@deepseek-ai/dsh-session';
-import { DEFAULT_RUNTIME_CONFIG, foldRunEvents } from '../src/harness/runtime.js';
+import type { Context } from '@deepseek-ai/cordis';
+import type { WorkforceStore } from '../src/domain/store.js';
+import { DEFAULT_RUNTIME_CONFIG, foldRunEvents, WorkforceRuntime } from '../src/harness/runtime.js';
 
 const message = (seq: number, usage?: TokenUsage): SessionEvent => ({
   type: 'assistant/message', seq, time: Date.now(), surfaceOp: 'append',
@@ -42,4 +44,22 @@ test('failed native attempts retain reported token use but never fabricate answe
   assert.equal(result.usage.reportedCalls, 1);
   assert.equal(result.usage.cacheReadTokens, 400);
   assert.equal(result.usage.totalTokens, 529);
+});
+
+test('tree admission reads one snapshot and counts only descendants, independent of storage order', () => {
+  let snapshots = 0;
+  const usage = (totalTokens?: number) => ({ modelCalls: 1, reportedCalls: totalTokens === undefined ? 0 : 1, totalTokens });
+  const root = { id: 'root', usage: usage(10) };
+  const nested = { id: 'nested', parentRunId: 'child', usage: usage(30) };
+  const runs = [nested, { id: 'unrelated', usage: usage() }, { id: 'child', parentRunId: 'root', usage: usage(20) }, root,
+    ...Array.from({ length: 100 }, (_, i) => ({ id: 'other-' + i, parentRunId: 'unrelated', usage: usage() }))];
+  const store = { snapshot: () => { snapshots++; return { runs }; } } as unknown as WorkforceStore;
+  const runtime = new WorkforceRuntime({} as Context, store, new Map(), { maxTreeTokens: 61 });
+  runtime['checkRunLimits']('root', 1);
+  assert.equal(snapshots, 1);
+  nested.usage = usage(31);
+  assert.throws(() => runtime['checkRunLimits']('root', 2), /61 \/ 61/);
+  nested.usage = usage();
+  assert.throws(() => runtime['checkRunLimits']('root', 3), /未完整报告/);
+  assert.equal(snapshots, 3, 'each admission sees the latest usage without caching history');
 });

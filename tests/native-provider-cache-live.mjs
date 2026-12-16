@@ -17,7 +17,9 @@ import CredentialStore, { parseCredentialsDocument } from '@deepseek-ai/dsh-cred
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import LlmRuntime, { createUserMessage, normalizeApiKey } from '@deepseek-ai/dsh-llm';
 import { DeepSeekAdapter, PUBLIC_BASE_URL, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore from '@deepseek-ai/dsh-session-store';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -71,8 +73,9 @@ try {
   if (!(await ctx.credentials.describe(ref)).configured) {
     report.status = 'unable-to-run'; report.reason = 'The official credential reference is not configured.'; throw new Error('PREFLIGHT_STOP');
   }
-  await ctx.plugin(LlmRuntime); await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
+  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
+  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
   const eventFeed = new Map();
   ctx.on('session/event', (session, event) => {
     let events = eventFeed.get(session.id);

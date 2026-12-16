@@ -234,6 +234,11 @@ try {
   assert.notEqual(await realpath(packagePath),await realpath(root),'must install the archive, not link the checkout');
   const installed=JSON.parse(await readFile(resolve(packagePath,'package.json'),'utf8'));
   assert.equal(installed.version,pkg.version);
+  for (const [packed, source] of [['tsconfig.json', 'tsconfig.json'], ['build-support/dependencies.lock.json', 'package-lock.json']]) {
+    assert.deepEqual(JSON.parse(await readFile(resolve(packagePath, packed), 'utf8')), JSON.parse(await readFile(resolve(root, source), 'utf8')),
+      `packaged ${packed} must match the inputs used to build the plugin`);
+  }
+  report.checks.push('archive includes the matching TypeScript configuration and complete build dependency lock');
   await checkPackagedWiki(packagePath);
   const packageRequire=createRequire(resolve(packagePath,'package.json'));
   const installedDependenciesRoot=await realpath(resolve(profile,'node_modules'));
@@ -273,7 +278,7 @@ try {
   assert.equal((await fetch(`${base}/digital-workers/api/wiki`)).status,401,'shared Wiki page must use native host authentication');
   report.checks.push('archive serves the single self-contained Wiki page through authenticated official host routing with network-denying CSP');
   const catalogResponse=await fetch(`${base}/digital-workers/api/models`,{headers:{Cookie:cookie}});
-  assert.equal(catalogResponse.status,200,'official Session Controller catalog must be available');
+  assert.equal(catalogResponse.status,200,'official Model Controller catalog must be available');
   const catalog=await catalogResponse.json();
   assert.ok(Object.keys(catalog).every(key=>['models','default'].includes(key)),'browser catalog must expose only its allowlisted selector DTO');
   if(catalog.default) {
@@ -285,7 +290,7 @@ try {
   const catalogFields=new Set(['provider','providerName','model','modelName','reasoningEfforts','defaultReasoningEffort']);
   for(const model of catalog.models)assert.ok(Object.keys(model).every(key=>catalogFields.has(key)),'browser model entry exposes an unexpected field');
   assert.equal((await snapshot()).runs.length,0,'reading the model catalog must not execute an employee task');
-  report.checks.push('official Session Controller model catalog is readable through authenticated plugin API with allowlisted selector fields and creates no employee run');
+  report.checks.push('official Model Controller catalog is readable through authenticated plugin API with allowlisted selector fields and creates no employee run');
   const capabilitiesResponse=await fetch(`${base}/digital-workers/api/capabilities`,{headers:{Cookie:cookie}});
   assert.equal(capabilitiesResponse.status,200,'official default Agent preset capability catalog must be available');
   const capabilities=await capabilitiesResponse.json();
@@ -300,7 +305,7 @@ try {
   report.checks.push('six software-role presets resolve all required and preferred skills through the official model-invocable registry; QA includes code-review and the packaged task-owned worktree cleanup resource is present');
   for(const name of ['read','write','edit','apply_patch','glob','grep']) assert.equal(capabilities.defaultTools.find(tool=>tool.id===name)?.available,true,`public default preset must include native ${name}, not only host-global tools`);
   const nativeTools=[...capabilities.defaultTools,...capabilities.specialTools];
-  // In alpha.3, tool-web grants these names to a live Agent after checking its provider route.
+  // The official tool-web plugin grants these names to a live Agent after checking its provider route.
   for (const name of ['web_search', 'web_fetch']) {
     assert.ok(!nativeTools.some(tool => tool.id === name), 'a cold preset must not advertise Agent-specific Web grants');
   }

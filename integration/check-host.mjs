@@ -5,10 +5,20 @@ import { pathToFileURL } from 'node:url';
 import { harnessVersion } from './harness-baseline.mjs';
 
 export const requiredPublicInterfaces = {
+  '@deepseek-ai/dsh-client-connection': ['connection'],
+  '@deepseek-ai/dsh-client-locale': ['locale', 'bind', 'register', 'subscribe'],
   '@deepseek-ai/dsh-client-ui-sidebar': ['sidebar.panellist'],
-  '@deepseek-ai/dsh-client-ui-layout': ['main', 'selectPanel'],
+  '@deepseek-ai/dsh-client-ui-layout': ['main', 'selectPanel', 'beginNavigation', 'panelInfo'],
+  '@deepseek-ai/dsh-client-ui-conversation': [
+    'conversation.input.left', 'conversation.session.header.utilities',
+    'uiConversation', 'userText', 'blocks', 'storeFor', 'attachmentIds',
+  ],
+  '@deepseek-ai/dsh-client-ui-input-trigger': ['inputTriggers', 'registerSource'],
+  '@deepseek-ai/dsh-client-ui-workspace': ['uiWorkspace', 'openSession'],
+  '@deepseek-ai/dsh-api-session-controller': ['sessions', 'scope', 'byId', 'retainedBy'],
+  '@deepseek-ai/dsh-api-workspace-controller': ['workspaces', 'workspaceId'],
+  '@deepseek-ai/dsh-client-ui-renderer': ['uiRenderer'],
   '@deepseek-ai/dsh-client-ui-plugin-manager': ['pluginNavigation', 'openBundle'],
-  '@deepseek-ai/dsh-client-ui-conversation': ['conversation.input.left', 'conversation.session.header.utilities', 'conversation.input.dock'],
 };
 
 /** Check the installed public client artifact, never a copied/private source tree. */

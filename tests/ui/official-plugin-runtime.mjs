@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { authenticateWeb, redactWebAuth } from '../../integration/web-auth.mjs';
+import { checkHost } from '../../integration/check-host.mjs';
 import { execFile } from 'node:child_process';
 import { access, cp, lstat, mkdir, readFile, realpath, symlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -27,8 +28,17 @@ export async function officialSdkNamespace(installation) {
 /** Link official peers alone; never attach the checkout's entire node_modules. */
 export async function prepareOfficialRuntimeDependencies(packageDirectory, root, installation, { production = true } = {}) {
   const sdk = await officialSdkNamespace(installation);
-  const expected = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8')).peerDependencies;
-  for (const [name, version] of Object.entries(expected)) {
+  const source = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
+  const pkg = production ? JSON.parse(await readFile(resolve(packageDirectory, 'package.json'), 'utf8')) : source;
+  if (production) {
+    // The profile executes the extracted manifest. Never mask stale archive metadata with the checkout's dependencies.
+    for (const field of ['name', 'version', 'engines', 'dsh', 'peerDependencies', 'dependencies']) {
+      assert.deepEqual(pkg[field], source[field], `Installed plugin ${field} must match the build under test`);
+    }
+    const { interfaces } = await checkHost(installation.manifest);
+    assert.deepEqual(pkg.dsh.client.inject.toSorted(), Object.keys(interfaces).sort(), 'Host preflight must cover every injected client package');
+  }
+  for (const [name, version] of Object.entries(pkg.peerDependencies)) {
     const path = await realpath(resolve(sdk.namespace, name.slice('@deepseek-ai/'.length), 'package.json'));
     assert.ok(path.startsWith(sdk.namespace + sep), `${name} must physically exist in the isolated official installation`);
     assert.equal(JSON.parse(await readFile(path, 'utf8')).version, version, `${name} must match the verified official version`);
@@ -39,7 +49,6 @@ export async function prepareOfficialRuntimeDependencies(packageDirectory, root,
   await mkdir(modules, { recursive: true });
   await symlink(sdk.namespace, resolve(modules, '@deepseek-ai'), 'junction');
   if (production) {
-    const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
     for (const name of Object.keys(pkg.dependencies ?? {})) {
       assert.ok(!name.startsWith('@deepseek-ai/'), 'Harness peers must come from the official namespace');
       const target = await realpath(resolve(root, 'node_modules', name));

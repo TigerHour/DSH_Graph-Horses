@@ -8,7 +8,9 @@ import { Context } from '@deepseek-ai/cordis';
 import AgentRegistry, { installModelSelection, type AgentHandle } from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
 import LlmRuntime, { createUserMessage, LlmAdapter, ToolCallId, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore from '@deepseek-ai/dsh-session-store';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -66,8 +68,9 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
       { id: 'test', name: 'Testing', roleId: 'tester', instruction: 'Test changes', outputs: ['Test report'], acceptanceCriteria: ['Critical checks pass'] },
   ] });
   const ctx = new Context();
-  await ctx.plugin(LlmRuntime); await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
+  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
+  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
   await ctx.plugin(FileSystem); await ctx.plugin(WorkingDirectory); await ctx.plugin(FileTools);
   const adapter = new ScriptedAdapter(scripts); ctx.llm.registerAdapter(['fixture'], adapter);
   ctx.systemPrompt.section({ name: 'native-identity', order: 0, text: 'NATIVE_COMPLETE_SYSTEM', complete: true });
@@ -114,6 +117,56 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
   t.after(async () => { await dispose(); await runtime.dispose(); await Promise.all(nativeHandles.map(handle => handle.dispose())); await rm(root, { recursive: true, force: true }); });
   return { root, store, project, ctx, adapter, runtime, native, send, view, employee, rootRun, createNative, attached, errors, dispose, workspace };
 }
+
+test('parallel worker deliveries preserve every artifact and reuse a file identity', async t => {
+  const f = await fixture(t, [async () => {
+    const deliver = f.ctx.tools.getAll(f.native).find(tool => tool.name === 'worker_deliver')!;
+    const execution = { agent: f.native, signal: new AbortController().signal } as Parameters<typeof deliver.execute>[1];
+    const submit = (title: string, path?: string) => deliver.execute({ title, ...(path ? { path } : { content: title }) }, execution);
+    await Promise.all([submit('First'), submit('Second')]);
+    await Promise.all([submit('Source', 'README.md'), submit('Third')]);
+    const id = f.rootRun().artifacts.find(item => item.path === 'README.md')!.id;
+    await submit('Revised', 'README.md');
+    assert.equal(f.rootRun().artifacts.find(item => item.path === 'README.md')!.id, id);
+    return text('All work delivered');
+  }]);
+  await f.send('Submit parallel evidence');
+  const run = f.rootRun();
+  assert.equal(run.status, 'awaiting-review', run.error);
+  assert.deepEqual(run.artifacts.map(item => item.title).sort(), ['First', 'Revised', 'Second', 'Third']);
+  assert.equal(new Set(run.artifacts.map(item => item.id)).size, 4);
+});
+
+test('remote native tools never shadow a same-named local artifact', async t => {
+  const f = await fixture(t, [async () => {
+    const run = f.rootRun();
+    const write = { name: 'write', arguments: { file_path: 'README.md' } };
+    await f.runtime['recordNativeArtifacts'](run, write, { after: 'Local' });
+    await f.runtime['recordNativeArtifacts'](run, { ...write, host: { id: 'remote' as never } }, { after: 'Remote' });
+    return text('Local evidence retained');
+  }]);
+  await f.send('Record only local project evidence');
+  assert.deepEqual(f.rootRun().artifacts.map(item => item.content), ['Local']);
+});
+
+test('parallel delegation and consultation share one admission limit', async t => {
+  let f: Awaited<ReturnType<typeof fixture>>;
+  f = await fixture(t, [async () => {
+    const invoke = (name: string, role: string) => {
+      const tool = f.ctx.tools.getAll(f.native).find(item => item.name === name)!;
+      return tool.execute({ employeeId: f.employee(role).id, request: 'Review the API',
+        ...(name === 'worker_consult' ? { reason: '需要确认回归验证要求和范围' } : {}) },
+        { agent: f.native, signal: new AbortController().signal } as Parameters<typeof tool.execute>[1]);
+    };
+    const results = await Promise.allSettled([invoke('worker_delegate', 'developer'), invoke('worker_consult', 'tester')]);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    assert.match(String(results.find(result => result.status === 'rejected')?.reason), /团队任务总数限制/);
+    return text('Owner consolidated review');
+  }, () => text('First child'), () => text('Unexpected second child')], { maxTreeRuns: 2 });
+  await f.send('Review within the remaining budget');
+  assert.equal(f.rootRun().status, 'awaiting-review', f.rootRun().error);
+  assert.equal(f.store.snapshot().runs.length, 2);
+});
 
 test('a stale inherited Chat workflow cannot reserve an owner or reach a model even when a caller bypasses host routing', async t => {
   const f = await fixture(t, [() => text('must not execute a Chat workflow')]);

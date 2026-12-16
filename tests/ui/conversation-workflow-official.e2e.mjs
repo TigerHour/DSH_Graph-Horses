@@ -742,7 +742,10 @@ try {
   check('numbered-step-circles-retain-global-definition-indices-after-leading-ellipsis-and-current-step-shifts');
   await page.setViewportSize({ width: 1512, height: 1050 });
   await pick('无'); await expect(picker().getByRole('button').first()).toHaveText('工作流：无'); await expect(strip()).toHaveCount(0); assert.equal((await view(b)).selection, 'override');
-  await page.reload({ waitUntil: 'domcontentloaded' }); await expect(picker().getByRole('button').first()).toHaveText('工作流：无');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  // The host restores the workspace and mounts plugin slots after DOMContentLoaded.
+  await expect(picker().getByRole('button').first()).toBeVisible({ timeout: 20000 });
+  await expect(picker().getByRole('button').first()).toHaveText('工作流：无');
   await open('QA-工作流对话甲'); await expect(picker()).toContainText(flow.name);
   const afterLocalChoices = await state();
   assert.deepEqual(afterLocalChoices.conversationWorkflows.defaults, afterFirstWorkflow.conversationWorkflows.defaults, 'later choices cannot replace the first project default');

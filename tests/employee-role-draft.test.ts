@@ -11,7 +11,7 @@ const catalog = () => ({ default: { provider: 'default-provider', model: 'defaul
   { id: 'default-provider', name: '默认供应商', models: [{ id: 'default-model', name: '默认模型' }] },
 ] });
 function context(stream: (options: any) => AsyncIterable<any>, modelCatalog: () => Promise<unknown> = async () => catalog()): Context {
-  return { llm: { stream }, sessionController: { modelCatalog } } as unknown as Context;
+  return { llm: { stream }, modelController: { catalog: modelCatalog } } as unknown as Context;
 }
 async function* complete(value: unknown) { yield { type: 'text-delta', text: JSON.stringify(value) }; yield { type: 'finish', reason: { kind: 'stop' } }; }
 

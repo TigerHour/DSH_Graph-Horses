@@ -43,7 +43,7 @@ import { conversationWorkflowsEnabled } from './workspace-policy.js';
 import { admitTemporaryConversationEmployee, assertNoAdditionalTemporaryEmployeeMention, conversationEmployeeChoices, employeeInfoCard, hasTemporaryEmployeeMentionMarker, parseTemporaryEmployeeMentionMarker, resolveConversationEmployee, resolveEmployeeInfo, resolveTemporaryEmployeeMention, type AdmitTemporaryConversationEmployeeInput, type ConversationEmployeeView, type SelectConversationEmployeeInput, type ClearConversationEmployeeInput } from '../domain/conversation-employee.js';
 
 export const name = 'composable-workforce';
-export const inject = ['webServer', 'agents', 'tools', 'systemPrompt', 'skills', 'workspaceRegistry', 'sessionController', 'agentPresets', 'llm', 'agentDefaultModel', 'sessionQuery'];
+export const inject = ['webServer', 'agents', 'tools', 'systemPrompt', 'skills', 'workspaceRegistry', 'sessionController', 'modelController', 'agentPresets', 'llm', 'agentDefaultModel', 'sessionQuery'];
 export interface Config extends Partial<RuntimeConfig> {
   statePath?: string;
   skillsDirectory?: string;

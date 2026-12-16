@@ -8,7 +8,9 @@ import { Context } from '@deepseek-ai/cordis';
 import AgentRegistry from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
 import LlmRuntime, { ReasoningEffortId, ToolCallId, createUserMessage, LlmAdapter, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk } from '@deepseek-ai/dsh-llm';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore from '@deepseek-ai/dsh-session-store';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -66,12 +68,13 @@ async function fixture(adapter: ScriptedAdapter, config: ConstructorParameters<t
   employee = await store.updateEmployee(employee.id, { modules });
   const ctx = new Context();
   await ctx.plugin(LlmRuntime);
+  await ctx.plugin(PersistedSessionDataService);
   await ctx.plugin(SessionStore);
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
   await ctx.plugin(AgentRegistry);
-  await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(AgentLoop);
   ctx.llm.registerAdapter(['fixture'], adapter);
   const attached: string[] = [];
   // Workspace persistence is independently tested in Harness; keep the real agent/tool loop here.
@@ -438,7 +441,7 @@ test('pending DSH default catalog reads stop promptly on cancellation and dispos
     const catalog = new Promise(resolve => { release = () => resolve({ default: { provider: 'fixture', model: 'default-model' }, groups: [], failures: [] }); });
     const adapter = new ScriptedAdapter([() => text('取消后不应发起模型请求')]);
     const f = await fixture(adapter);
-    f.ctx.provide('sessionController', { modelCatalog: () => { entered(); return catalog; } } as never);
+    f.ctx.provide('modelController', { catalog: () => { entered(); return catalog; } } as never);
     const modules = structuredClone(f.employee.modules);
     modules.model = { mode: 'inherit' };
     await f.store.updateEmployee(f.employee.id, { modules });
@@ -486,7 +489,7 @@ test('default mode follows the live DSH default instead of the source conversati
     const f = await fixture(adapter);
     let defaultReads = 0;
     let currentModel = 'default-model';
-    f.ctx.provide('sessionController', { modelCatalog: async () => {
+    f.ctx.provide('modelController', { catalog: async () => {
       defaultReads++;
       return { default: { provider: 'fixture', model: currentModel, reasoningEffort: 'high' }, groups: [], failures: [] };
     } } as never);
@@ -520,7 +523,7 @@ test('missing DSH default fails safely rather than choosing the first available 
   const adapter = new ScriptedAdapter([() => text('不应发起模型请求')]);
   const f = await fixture(adapter);
   let catalogReads = 0;
-  f.ctx.provide('sessionController', { modelCatalog: async () => {
+  f.ctx.provide('modelController', { catalog: async () => {
     catalogReads++;
     return { groups: [{ id: 'fixture', name: 'Fixture', models: [{ id: 'first-model', name: 'First' }] }], failures: [] };
   } } as never);
@@ -550,7 +553,7 @@ test('an employee uses its selected model and reasoning effort independently of 
   const adapter = new ReasoningAdapter([() => text('使用人员选定模型交付')]);
   const f = await fixture(adapter);
   let defaultReads = 0;
-  f.ctx.provide('sessionController', { modelCatalog: async () => { defaultReads++; return { default: { provider: 'fixture', model: 'default-model' }, groups: [], failures: [] }; } } as never);
+  f.ctx.provide('modelController', { catalog: async () => { defaultReads++; return { default: { provider: 'fixture', model: 'default-model' }, groups: [], failures: [] }; } } as never);
   const modules = structuredClone(f.employee.modules);
   modules.model = { mode: 'override', provider: 'fixture', model: 'employee-model', reasoningEffort: 'high' };
   await f.store.updateEmployee(f.employee.id, { modules });

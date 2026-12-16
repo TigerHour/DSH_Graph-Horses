@@ -5,7 +5,9 @@ import { Context } from '@deepseek-ai/cordis';
 import AgentRegistry from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
 import LlmRuntime, { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore from '@deepseek-ai/dsh-session-store';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -32,19 +34,19 @@ const tool = name => ({ name, description: 'Offline non-mutating probe', paramet
   output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] }, execute: async () => 'OK' });
 const ctx = new Context(), adapter = new Offline(), handles = [];
 const report = { safety: 'Pure in-memory official Context/Agent/Session, offline adapter, synthetic tools/skills, no user profile/credentials/network.', versions: {}, native: [], ptc: {} };
-for (const pkg of ['dsh-agent', 'dsh-agent-loop', 'dsh-tools', 'dsh-tool-registry-native', 'dsh-tool-registry-ptc', 'dsh-tool-skill', 'dsh-system-prompt']) {
+for (const pkg of ['dsh-session', 'dsh-session-data-persisted', 'dsh-session-store', 'dsh-agent', 'dsh-agent-loop', 'dsh-tools', 'dsh-tool-registry-native', 'dsh-tool-registry-ptc', 'dsh-tool-skill', 'dsh-system-prompt']) {
   report.versions[pkg] = (await import(`@deepseek-ai/${pkg}/package.json`, { with: { type: 'json' } })).default.version;
   assert.equal(report.versions[pkg], harnessVersion, `${pkg} must come from the target official SDK`);
 }
 try {
-  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime]) await ctx.plugin(plugin);
+  for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime]) await ctx.plugin(plugin);
   await ctx.plugin(NativeToolRegistry);
   await ctx.plugin(SandboxPolicy, { mode: 'read-only', workspaceRoot: cwd });
   await ctx.plugin(SandboxedFileSystem);
   await ctx.plugin(WorkingDirectory, { defaultDirectory: cwd });
   await ctx.plugin(SkillRegistry);
   await ctx.plugin(AgentRegistry);
-  await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(AgentLoop);
   await ctx.plugin(SkillTool);
   ctx.llm.registerAdapter(['offline-resident-probe'], adapter);
   ctx.tools.register(tool('probe_native_read'));
@@ -83,12 +85,12 @@ try {
   assert.equal(a2.tools?.length ?? 0, 0);
   assert.deepEqual(a2.messages.filter(message => message.source?.kind === 'skill-catalog'), a1.messages.filter(message => message.source?.kind === 'skill-catalog'), 'the native registry restriction preserves the published catalog');
   await send(a, 'consult-second-turn');
-  const aEventsBeforeResume = a.session.snapshotEvents();
+  const aEventsBeforeResume = await a.session.readEvents();
   release();
   assert.ok(ctx.tools.get('skill', a));
   const a4 = await send(a, 'execute-after-consult');
   assert.deepEqual(a4.tools.map(tool => tool.name), ['probe_native_read', 'skill']);
-  assert.ok(a.session.snapshotEvents().length > aEventsBeforeResume.length);
+  assert.ok((await a.session.readEvents()).length > aEventsBeforeResume.length);
   await send(b, 'unaffected-other-session');
   let freshRelease;
   const c = await create('synthetic-resident-probe-c', agentCtx => { freshRelease = agentCtx.tools.restrict({ allow: [] }); });
@@ -111,6 +113,8 @@ try {
 }
 const ptc = new Context();
 try {
+  await ptc.plugin(PersistedSessionDataService);
+  await ptc.plugin(SessionStore);
   await ptc.plugin(SessionProjectionRegistry);
   await ptc.plugin(SystemPrompt);
   let ptcExecuted = 0;
@@ -130,7 +134,7 @@ try {
   await ptc.plugin(SandboxPolicy, { mode: 'read-only', workspaceRoot: cwd });
   await ptc.plugin(SandboxedFileSystem);
   await ptc.plugin(WorkingDirectory, { defaultDirectory: cwd });
-  await ptc.plugin(LlmRuntime); await ptc.plugin(SessionStore); await ptc.plugin(AgentRegistry); await ptc.plugin(AgentLoop, { agents: [] });
+  await ptc.plugin(LlmRuntime); await ptc.plugin(AgentRegistry); await ptc.plugin(AgentLoop);
   ptc.tools.register(tool('probe_ptc_native'));
   const ptcAdapter = new class extends LlmAdapter {
     requests = [];

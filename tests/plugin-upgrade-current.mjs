@@ -15,7 +15,7 @@ assert.ok(process.env.DSH_UPGRADE_FROM_ARCHIVE, 'Provide the previous public plu
 const previous = resolve(process.env.DSH_UPGRADE_FROM_MANIFEST);
 const oldArchive = resolve(process.env.DSH_UPGRADE_FROM_ARCHIVE);
 const oldHash = createHash('sha256').update(await readFile(oldArchive)).digest('hex');
-assert.equal(oldHash, '157a4e7e6ae38d5faa9b1e6d624bab59cfc501d7b865f2c84fc83979d497e22e', 'Use the verified 0.2.2 archive');
+assert.equal(oldHash, '8b119f4679262e53a445f2b03ad6ba5f75470674e87e14dd061aac075a51ed34', 'Use the verified 0.2.3 archive');
 const current = await resolveCliInstallation(root);
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const archive = resolve(process.argv[2] || `artifacts/dsh-plugin-composable-workforce-${pkg.version}.tgz`);
@@ -52,7 +52,7 @@ async function start(manifest) {
   throw Error('Previous or upgraded host did not serve the authenticated state route. ' + redactWebAuth(log));
 }
 try {
-  assert.equal(JSON.parse(await readFile(previous, 'utf8')).version, '0.2.2-rc.1');
+  assert.equal(JSON.parse(await readFile(previous, 'utf8')).version, '0.2.3-alpha.3');
   const args = ['--config.auto-install-peers=false', '--config.strict-peer-dependencies=false', '--ignore-scripts'];
   await cli(previous, 'plugin', '--profile', 'web', 'add', oldArchive, ...args);
   let connection = await start(previous);
@@ -69,7 +69,7 @@ try {
   const bundles = JSON.parse(await readFile(profilePath, 'utf8')).dsh.profile.bundles;
   await cli(current.manifest, 'plugin', '--profile', 'web', 'add', archive, ...args);
   assert.deepEqual(await readFile(statePath), before, 'Installing a new archive must not rewrite user state');
-  checks.push('official upgrade replaces 0.2.2 without rewriting user state');
+  checks.push('official upgrade replaces 0.2.3 without rewriting user state');
   connection = await start(current.manifest);
   const saved = connection.state.templates.find(item => item.id === template.id);
   assert.equal(saved.name, 'UPGRADE_CUSTOM_ROLE');
@@ -86,7 +86,7 @@ try {
   assert.ok(result.ok); assert.equal((await result.json()).result.ok, true);
   checks.push('native session-list RPC remains functional after upgrade');
   await stop();
-  const report = { archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), previousArchiveSha256: oldHash, from: { plugin: '0.2.2', dsh: '0.2.2-rc.1' }, to: { plugin: pkg.version, dsh: harnessVersion }, checks };
+  const report = { archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), previousArchiveSha256: oldHash, from: { plugin: '0.2.3', dsh: '0.2.3-alpha.3' }, to: { plugin: pkg.version, dsh: harnessVersion }, checks };
   const output = resolve(root, `artifacts/compatibility-${harnessVersion}/upgrade`); await mkdir(output, { recursive: true });
   await writeFile(resolve(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));

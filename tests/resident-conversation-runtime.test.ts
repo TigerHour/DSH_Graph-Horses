@@ -10,7 +10,9 @@ import { Context } from '@deepseek-ai/cordis';
 import AgentRegistry, { installModelSelection, type AgentHandle } from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
 import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk } from '@deepseek-ai/dsh-llm';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted';
+import SessionStore from '@deepseek-ai/dsh-session-store';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -29,7 +31,7 @@ class OfflineAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = [];
   beforeStream?: (request: GenerateOptions) => Promise<void>;
   override async resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    return { provider, id: model, name: model, context: { contextWindow: 1_048_576 }, reasoning: { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }], default: ReasoningEffortId('high') } };
+    return { provider, id: model, name: model, context: { contextWindow: 1_048_576 }, reasoning: { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }], defaultEffort: ReasoningEffortId('high') } };
   }
   async *stream(request: GenerateOptions): AsyncIterable<StreamChunk> {
     this.requests.push(request);
@@ -69,8 +71,8 @@ async function fixture(t: TestContext) {
     ingestFor: async () => { counters.knowledgeIngest++; }, searchFor: async () => [], readFor: async () => undefined,
   };
   const ctx = new Context(), adapter = new OfflineAdapter();
-  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolRegistry, FileSystem, WorkingDirectory, SkillRegistry, AgentRegistry]) await ctx.plugin(plugin);
-  await ctx.plugin(AgentLoop, { agents: [] }); await ctx.plugin(FileTools); await ctx.plugin(SkillTool);
+  for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolRegistry, FileSystem, WorkingDirectory, SkillRegistry, AgentRegistry]) await ctx.plugin(plugin);
+  await ctx.plugin(AgentLoop); await ctx.plugin(FileTools); await ctx.plugin(SkillTool);
   ctx.llm.registerAdapter(['resident-fixture'], adapter);
   ctx.systemPrompt.section({ name: 'resident-native-system', order: -1000, text: 'NATIVE_SYSTEM_IDENTITY_SENTINEL' });
   ctx.systemPrompt.context({ name: 'resident-native-policy', order: 0, required: true, text: 'NATIVE_REQUIRED_POLICY_SENTINEL' });
@@ -108,7 +110,7 @@ async function fixture(t: TestContext) {
       const view = resolveConversationEmployee(store.snapshot(), project.id, agent.id);
       return view.conversationEmployee ? runtime.openEmployeeConversationTurn(agent, key, request, view, signal, context?.modelSelection) : Promise.resolve(undefined);
     },
-    readEvents: async agent => { eventReads++; return agent.session.snapshotEvents(); },
+    readEvents: async agent => { eventReads++; return agent.session.readEvents(); },
     onError: error => errors.push(error),
   });
   ctx.on('agent/assistant-stream', ({ agent, frame }) => streams.push({ id: agent.id, type: frame.type }));

@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis';
-import type {} from '@deepseek-ai/dsh-api-session-controller';
+import type {} from '@deepseek-ai/dsh-api-settings-controller';
 import type { EmployeeModelCatalog } from '../domain/model-catalog.js';
 
 /** Same provider ordering as the native conversation model selector. */
@@ -8,7 +8,7 @@ function providerPriority(id: string): number {
 }
 
 /**
- * Read the public Session Controller catalog without opening a Session or invoking
+ * Read the public Model Controller catalog without opening a Session or invoking
  * a model. The service resolves the current LLM registry on every read, so model
  * settings and account changes are reflected on the next selector refresh.
  *
@@ -17,7 +17,7 @@ function providerPriority(id: string): number {
  */
 export async function listEmployeeModels(ctx: Context): Promise<EmployeeModelCatalog> {
   try {
-    const catalog = await ctx.sessionController.modelCatalog();
+    const catalog = await ctx.modelController.catalog();
     const groups = catalog.groups.toSorted((left, right) => providerPriority(left.id) - providerPriority(right.id));
     const selection = catalog.default;
     const defaultSelection = selection && typeof selection.provider === 'string' && selection.provider.trim() && typeof selection.model === 'string' && selection.model.trim() ? {

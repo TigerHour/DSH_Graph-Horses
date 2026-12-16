@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { chmod, lstat, mkdir, open, readdir, rename, rmdir, unlink } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { KnowledgeCitation, KnowledgeCompilation, KnowledgeCompilationAttempt, KnowledgeCompilationTrace, KnowledgeConceptGraph, KnowledgeInput, KnowledgeSnapshot, KnowledgeSource, KnowledgeSpace } from './types.js';
+import type { KnowledgeCitation, KnowledgeCompilation, KnowledgeCompilationAttempt, KnowledgeCompilationTrace, KnowledgeConceptGraph, KnowledgeInput, KnowledgeSnapshot, KnowledgeSource, KnowledgeSourceIdentity, KnowledgeSpace } from './types.js';
 import { KNOWLEDGE_SOURCE_CATEGORIES, normalizeKnowledgeCategory } from './library-api.js';
 import { knowledgeCategoryForInput, LEGACY_KNOWLEDGE_CATEGORY_DIRECTORIES } from './categories.js';
 import type { WikiLibraryView } from './wiki-types.js';
@@ -69,6 +69,12 @@ function accountingAttempt(value: KnowledgeCompilationAttempt): KnowledgeCompila
 }
 
 export const knowledgeRootFor = (statePath: string): string => resolve(dirname(statePath), 'knowledge', basename(statePath));
+
+// Use the same code-unit order as the persisted A index, including for legacy manifests.
+export function knowledgeSourceFingerprint(sources: readonly KnowledgeSourceIdentity[]): string {
+  const ordered = sources.toSorted((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return sha(JSON.stringify(ordered.map(({ id, version, hash, verified }) => [id, version, hash, verified])));
+}
 
 /** File storage owned only by this plugin. Model-authored knowledge is never an acceptance decision. */
 export class KnowledgeRepository {
@@ -560,8 +566,7 @@ export class KnowledgeRepository {
   }
 
   async fingerprint(space: KnowledgeSpace): Promise<string> {
-    const sources = await this.sources(space);
-    return sha(JSON.stringify(sources.map(source => [source.id, source.version, source.hash, source.verified])));
+    return knowledgeSourceFingerprint(await this.sources(space));
   }
 
   private async manifest(space: KnowledgeSpace): Promise<SnapshotManifest | undefined> {
@@ -579,8 +584,7 @@ export class KnowledgeRepository {
           check(typeof item.hash === 'string' && /^[a-f0-9]{64}$/.test(item.hash) && typeof item.verified === 'boolean' && !ids.has(item.id), 'Invalid incremental source identity');
           ids.add(item.id);
         }
-        const identities = [...value.sourceManifest].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-        check(sha(JSON.stringify(identities.map(item => [item.id, item.version, item.hash, item.verified]))) === value.sourceFingerprint, 'Incremental source manifest fingerprint is inconsistent');
+        check(knowledgeSourceFingerprint(value.sourceManifest) === value.sourceFingerprint, 'Incremental source manifest fingerprint is inconsistent');
       }
     }
     return value;
@@ -599,7 +603,7 @@ export class KnowledgeRepository {
     let sourceManifest = manifest.sourceManifest;
     if (!sourceManifest) {
       const active = await this.sources(space);
-      if (sha(JSON.stringify(active.map(source => [source.id, source.version, source.hash, source.verified]))) === manifest.sourceFingerprint) {
+      if (knowledgeSourceFingerprint(active) === manifest.sourceFingerprint) {
         sourceManifest = active.map(({ id, version, hash, verified }) => ({ id, version, hash, verified }));
       } else {
         const versions = new Map<string, number>();
@@ -623,8 +627,8 @@ export class KnowledgeRepository {
     await this.locked(async () => {
       const manifest = await this.manifest(space);
       if (!manifest || manifest.sourceManifest || manifest.sourceFingerprint !== expectedSourceFingerprint) return;
-      if (await this.fingerprint(space) !== expectedSourceFingerprint) return;
       const sources = await this.sources(space);
+      if (knowledgeSourceFingerprint(sources) !== expectedSourceFingerprint) return;
       await this.write(join(await this.spacePath(space), 'snapshot.json'), { ...manifest, sourceManifest: sources.map(({ id, version, hash, verified }) => ({ id, version, hash, verified })) }, undefined, canWrite);
     }, canWrite);
   }
@@ -636,13 +640,13 @@ export class KnowledgeRepository {
     check(Buffer.byteLength(JSON.stringify(compilation)) <= 2_000_000 && compilation.entries.length <= 500 && compilation.overview.length <= 200, 'Knowledge compilation is too large');
     return this.locked(async () => {
       signal?.throwIfAborted();
-      await this.ensure(space);
-      const path = await this.spacePath(space);
-      const actualFingerprint = await this.fingerprint(space);
-      if (actualFingerprint !== expectedSourceFingerprint) throw new WorkforceError('CONFLICT', 'Knowledge sources changed; compilation conflict');
-      const baseline = await this.manifest(space);
-      if (expectedSnapshotVersion !== undefined && (baseline?.version ?? null) !== expectedSnapshotVersion) throw new WorkforceError('CONFLICT', 'Knowledge snapshot changed; incremental compilation conflict');
+      // Re-read under the root lock. The CAS, citations and manifest must describe this exact set.
       const sources = await this.sources(space);
+      const path = await this.spacePath(space);
+      const actualFingerprint = knowledgeSourceFingerprint(sources);
+      if (actualFingerprint !== expectedSourceFingerprint) throw new WorkforceError('CONFLICT', 'Knowledge sources changed; compilation conflict');
+      const previous = await this.manifest(space);
+      if (expectedSnapshotVersion !== undefined && (previous?.version ?? null) !== expectedSnapshotVersion) throw new WorkforceError('CONFLICT', 'Knowledge snapshot changed; incremental compilation conflict');
       const sourceById = new Map(sources.map(source => [source.id, source]));
       const validateCitations = (citations: KnowledgeCitation[]): void => {
         check(Array.isArray(citations) && citations.length > 0 && citations.length <= 200, 'Each knowledge item requires source references');
@@ -718,7 +722,6 @@ export class KnowledgeRepository {
           validateEvidence(relation);
         }
       }
-      const previous = await this.manifest(space);
       const version = Math.max(await this.nextVersion(join(path, 'B-knowledge'), previous?.version), await this.nextVersion(join(path, 'C-overview'), previous?.version));
       const manifest = { version, sourceFingerprint: actualFingerprint, createdAt: new Date().toISOString(), status: 'candidate' as const, sourceManifest: sources.map(({ id, version, hash, verified }) => ({ id, version, hash, verified })), ...(compilation.compilationTrace ? { compilationTrace: compilation.compilationTrace } : {}) };
       // Pre-ledger releases kept only the latest trace in snapshot.json. Preserve

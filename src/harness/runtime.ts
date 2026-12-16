@@ -7,7 +7,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Context } from '@deepseek-ai/cordis';
 import { installModelSelection, type Agent, type AgentHandle, type ModelSelection } from '@deepseek-ai/dsh-agent';
 import { createUserMessage, expandAssistantStream, ReasoningEffortId, type StreamChunk, type TokenUsage } from '@deepseek-ai/dsh-llm';
-import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session';
+import { SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session';
 import { renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt';
 import { projectToolSchema, validateJsonSchemaValue, type JsonSchemaNode, type ToolDefinition, type ToolRunContext, type ToolExecution } from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-working-directory';
@@ -280,13 +280,19 @@ export class WorkforceRuntime {
     let resolveLive: (() => void) | undefined;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let removeEvents: (() => void) | undefined;
-    const abortNative = () => agent.cancel({ kind: 'user' });
+    const abortNative = () => {
+      const { openTurnStartSeq } = this.ctx.agents.turnBoundaryOf(agent.session);
+      if (openTurnStartSeq !== null && turnKey === `${agent.id}:${openTurnStartSeq}`) agent.cancel({ kind: 'user' });
+    };
     const abortSource = () => live?.controller.abort(signal?.reason);
-    const cleanup = () => {
+    const detachTurn = () => {
       if (timeout) clearTimeout(timeout);
       removeEvents?.(); removeEvents = undefined;
       signal?.removeEventListener('abort', abortSource);
       live?.controller.signal.removeEventListener('abort', abortNative);
+    };
+    const cleanup = () => {
+      detachTurn();
       if (run) { this.live.delete(run.id); this.sourceSessions.delete(run.id); this.memoryDependencies.delete(run.id); }
       this.conversationLeases.delete(turnKey);
       resolveLive?.();
@@ -302,9 +308,9 @@ export class WorkforceRuntime {
         } else this.assertWorkflowProject(projectId);
         signal?.throwIfAborted();
         if (sessionId !== agent.id || !this.ctx.workspaceRegistry.get(WorkspaceId(projectId))?.sessionIds.includes(agent.id)) throw new Error('对话不属于当前项目');
-        const start = agent.session.snapshotEvents().findLast(event => event.type === 'turn/start');
-        if (!start || turnKey !== `${agent.id}:${start.seq}`) throw new Error('原生对话轮次标识已失效');
-        if (start.type !== 'turn/start' || agent.session.snapshotEvents().some(event => event.seq > start.seq && event.type === 'turn/end' && event.data.turn === start.data.turn)) throw new Error('该原生对话轮次已经结束');
+        const { openTurnStartSeq } = this.ctx.agents.turnBoundaryOf(agent.session);
+        if (openTurnStartSeq === null) throw new Error('该原生对话轮次已经结束');
+        if (turnKey !== `${agent.id}:${openTurnStartSeq}`) throw new Error('原生对话轮次标识已失效');
         const current = resident ? undefined : resolveConversationWorkflow(this.store.snapshot(), projectId, agent.id);
         const temporary = resident?.temporaryEmployee;
         const binding = resident && !temporary ? resolveConversationEmployee(this.store.snapshot(), projectId, agent.id) : undefined;
@@ -325,22 +331,33 @@ export class WorkforceRuntime {
             : binding ? { conversationEmployee: { sessionId: agent.id, mode: binding.conversationEmployee!.mode, bindingVersion: binding.conversationEmployee!.version } }
             : { conversationWorkflow: { instanceId: current!.instanceId!, stepId: current!.currentStepId! } }) });
         const completed = new Promise<void>(resolve => { resolveLive = resolve; });
-        live = { externalAgent: agent, externalEvents: agent.session.snapshotEvents().filter(event => event.seq >= start.seq),
+        live = { externalAgent: agent, externalEvents: [],
           conversation: current, rootId: run.id, controller: new AbortController(), steps: 0, promise: completed, activityStage: 'preparing-model' };
         this.live.set(run.id, live); this.sourceSessions.set(run.id, agent.id);
         await this.store.updateRun(run.id, { sessionId: agent.id, status: 'running', startedAt: new Date().toISOString(), activity: { stage: 'preparing-model', since: new Date().toISOString() } });
-        return { run, live, view: current };
+        return { run, live, view: current, openTurnStartSeq };
       });
       this.admission = admitted.then(() => undefined, () => undefined);
       const admittedRun = await admitted;
       run = admittedRun.run; live = admittedRun.live; view = admittedRun.view;
       const ownedRun = run, ownedLive = live;
-      removeEvents = agent.ctx.on('session/event', (session, event) => { if (session.id === agent.id) ownedLive.externalEvents!.push(event); });
+      // readEvents fixes its range at invocation. Subscribe before awaiting it so no
+      // events appended during the asynchronous read are lost or counted twice.
+      const initialEvents = agent.session.readEvents(SessionLogOffset(admittedRun.openTurnStartSeq));
+      removeEvents = agent.ctx.on('session/event', (session, event) => {
+        if (session.id !== agent.id) return;
+        ownedLive.externalEvents!.push(event);
+        // The next native turn can start while the completed run is still saving.
+        if (event.type === 'turn/end') detachTurn();
+      });
       ownedLive.controller.signal.addEventListener('abort', abortNative, { once: true });
       signal?.addEventListener('abort', abortSource, { once: true });
       if (signal?.aborted) abortSource();
       timeout = setTimeout(() => { ownedLive.timedOut = true; ownedLive.controller.abort(new Error('达到员工步骤时间上限')); }, this.config.maxRunMs);
       const controller = ownedLive.controller;
+      ownedLive.externalEvents = [...await initialEvents, ...ownedLive.externalEvents!];
+      controller.signal.throwIfAborted();
+      if (this.ctx.agents.turnBoundaryOf(agent.session).openTurnStartSeq !== admittedRun.openTurnStartSeq) throw new Error('该原生对话轮次已经结束');
       const project = this.store.snapshot().projects.find(project => project.id === ownedRun.projectId)!;
       this.authorities(ownedRun);
       const configuredModel = ownedRun.employeeSnapshot.modules.model;
@@ -503,6 +520,11 @@ export class WorkforceRuntime {
     if (parent) {
       const parentLive = this.live.get(parent.id);
       if (!parentLive || parentLive.controller.signal.aborted) throw new Error('上级任务已经停止');
+      // Check capacity inside the same serialized admission that reserves the child.
+      const tree = this.runTree(parentLive.rootId);
+      if (tree.length >= this.config.maxTreeRuns) throw new Error('达到团队任务总数限制');
+      const activeChildren = tree.filter(item => item.parentRunId === parent.id && this.live.has(item.id)).length;
+      if (activeChildren >= Math.min(...this.authorities(parent).map(employee => employee.modules.collaboration.maxConcurrent))) throw new Error('达到并行委派上限');
       if ([...this.live].some(([id, activeLive]) => { const active = this.requireRun(id); return !activeLive.externalAgent && active.projectId === input.projectId && active.employeeId === input.employeeId; })) throw new Error('目标员工正在执行或等待其他独立工作，请选择空闲员工或稍后重新委派');
     }
     const run = await this.store.createRun(input);
@@ -541,7 +563,6 @@ export class WorkforceRuntime {
     for (const [id, live] of this.live) if (id === runId || this.ancestors(this.requireRun(id)).some(run => run.id === runId)) {
       live.controller.abort(new Error('用户取消执行'));
       live.handle?.agent.cancel({ kind: 'user' });
-      live.externalAgent?.cancel({ kind: 'user' });
       if (this.requireRun(id).status === 'queued') queued.push(id);
     }
     await Promise.all(queued.map(async id => {
@@ -584,8 +605,7 @@ export class WorkforceRuntime {
     if (!path || !conversationWorkflowsEnabled({ path })) throw new Error('Chat 工作区不提供工作流服务，请通过 @ 调用独立员工');
   }
 
-  private authorities(run: WorkforceRun): ProjectEmployee[] {
-    const state = this.store.snapshot();
+  private authorities(run: WorkforceRun, state = this.store.snapshot()): ProjectEmployee[] {
     const employees = state.employees;
     return [run, ...this.ancestors(run)].flatMap(attempt => {
       if (attempt.workflow || attempt.conversationWorkflow) this.assertWorkflowProject(attempt.projectId);
@@ -603,9 +623,9 @@ export class WorkforceRuntime {
         if (!workspace || conversationWorkflowsEnabled(workspace)) throw new Error('常驻对话已不属于 Chat 工作区');
         if (link.invocation === 'temporary') {
           const target = employees.find(employee => employee.id === attempt.employeeId && employee.projectId === attempt.projectId);
-          const start = external?.session.snapshotEvents().findLast(event => event.type === 'turn/start');
+          const start = external && this.ctx.agents.turnBoundaryOf(external.session).openTurnStartSeq;
           if (!target || target.version !== link.employeeVersion || target.status !== 'active' || target.teamInstanceId || target.managerId
-            || (external && (!start || link.turnKey !== `${external.id}:${start.seq}`))) throw new Error('本轮临时员工授权已撤销或过期');
+            || (external && (start == null || link.turnKey !== `${external.id}:${start}`))) throw new Error('本轮临时员工授权已撤销或过期');
         } else {
           const resident = resolveConversationEmployee(state, attempt.projectId, link.sessionId);
           if (resident.unavailableReason || resident.conversationEmployee?.version !== link.bindingVersion
@@ -619,14 +639,15 @@ export class WorkforceRuntime {
   }
 
   private assertTool(run: WorkforceRun, name: string): ProjectEmployee[] {
-    const authorities = this.authorities(run);
-    if (isMemoryTool(name) && !this.memoryEnabled(run)) throw new Error('资料管理员已关闭，当前团队不读取或写入长期记忆');
+    const state = this.store.snapshot();
+    const authorities = this.authorities(run, state);
+    if (isMemoryTool(name) && !authorities.every(employee => projectTeamKnowledgeEnabled(state, employee))) throw new Error('资料管理员已关闭，当前团队不读取或写入长期记忆');
     return authorities;
   }
 
   private memoryEnabled(run: WorkforceRun): boolean {
     const state = this.store.snapshot();
-    return this.authorities(run).every(employee => projectTeamKnowledgeEnabled(state, employee));
+    return this.authorities(run, state).every(employee => projectTeamKnowledgeEnabled(state, employee));
   }
 
   private markMemoryUsed(run: WorkforceRun): void {
@@ -692,11 +713,26 @@ export class WorkforceRuntime {
     return { provider: selected.provider, model: selected.model, ...(selected.reasoningEffort ? { reasoningEffort: ReasoningEffortId(selected.reasoningEffort) } : {}) };
   }
 
-  private treeUsage(rootId: string): number {
-    return this.store.snapshot().runs.filter(run => run.id === rootId || this.ancestors(run).some(parent => parent.id === rootId)).reduce((sum, run) => {
-      const usage = this.usageForRun(run);
-      return sum + (usage?.totalTokens ?? ((usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0) + (usage?.cacheReadTokens ?? 0) + (usage?.cacheWriteTokens ?? 0)));
-    }, 0);
+  /** One coherent snapshot, even when unrelated projects have long delegation histories. */
+  private runTree(rootId: string): WorkforceRun[] {
+    const children = new Map<string, WorkforceRun[]>();
+    const runs = this.store.snapshot().runs;
+    for (const run of runs) {
+      if (!run.parentRunId) continue;
+      const siblings = children.get(run.parentRunId);
+      if (siblings) siblings.push(run);
+      else children.set(run.parentRunId, [run]);
+    }
+    const root = runs.find(run => run.id === rootId);
+    if (!root) throw new Error('任务不存在');
+    const tree = [root];
+    for (const run of tree) {
+      for (const child of children.get(run.id) ?? []) {
+        if (child.id === rootId) throw new Error('任务委派关系存在循环');
+        tree.push(child);
+      }
+    }
+    return tree;
   }
 
   private usageForRun(run: WorkforceRun): RunUsage | undefined {
@@ -721,10 +757,15 @@ export class WorkforceRuntime {
   private checkRunLimits(rootId: string, steps: number, estimatedInput?: number, outputReserve = 0): void {
     if (steps > this.config.maxSteps) throw new Error(`达到员工任务步数上限（${this.config.maxSteps}），请缩小本轮任务`);
     if (this.config.maxTreeTokens === 0) return;
-    const incomplete = this.store.snapshot().runs.filter(run => run.id === rootId || this.ancestors(run).some(parent => parent.id === rootId))
-      .some(run => { const usage = this.usageForRun(run); return (usage?.modelCalls ?? 0) > 0 && (usage?.reportedCalls !== usage?.modelCalls || usage?.totalTokens === undefined); });
-    if (incomplete) throw new Error('服务商未完整报告模型用量，无法继续核算已配置的任务预算；请检查用量报告或明确关闭额外预算');
-    const used = this.treeUsage(rootId);
+    let used = 0;
+    for (const run of this.runTree(rootId)) {
+      const usage = this.usageForRun(run);
+      if (!usage) continue;
+      if ((usage.modelCalls ?? 0) > 0 && (usage.reportedCalls !== usage.modelCalls || usage.totalTokens === undefined)) {
+        throw new Error('服务商未完整报告模型用量，无法继续核算已配置的任务预算；请检查用量报告或明确关闭额外预算');
+      }
+      used += usage.totalTokens ?? ((usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0));
+    }
     if (used >= this.config.maxTreeTokens) throw new Error(`达到已配置的任务累计 token 预算（${used} / ${this.config.maxTreeTokens}，含缓存输入和输出）；此限制独立于 DSH 上下文窗口，请调整插件任务预算后继续`);
     // Explicit budgets count all input (cached too), unlike the native window.
     // The byte upper bound is a conservative admission estimate, not a tokenizer
@@ -936,7 +977,9 @@ export class WorkforceRuntime {
   }
 
   /** Record real native writes/presentations before the tool settles, not from model prose. */
-  private async recordNativeArtifacts(run: WorkforceRun, exec: Pick<ToolExecution, 'name' | 'arguments'>, value: unknown): Promise<void> {
+  private async recordNativeArtifacts(run: WorkforceRun, exec: Pick<ToolExecution, 'name' | 'arguments' | 'host'>, value: unknown): Promise<void> {
+    // Non-local tools resolve paths on their bound host, outside this project.
+    if (exec.host !== undefined) return;
     const args = exec.arguments as Record<string, unknown>;
     const result = value as { after?: string; operations?: Array<{
       status: string; changes?: Array<{ path: string; after: string | null }>;
@@ -1081,9 +1124,9 @@ export class WorkforceRuntime {
           if (!target || (target.id !== run.employeeId && !this.delegationTargetAllowed(run, target))) throw new Error('只能为自己或当前激活的下级规划任务');
           const task = await planning.command('work.saveTask', { projectId: run.projectId, title: args.title, goal: args.description, employeeId: target.id,
             deliverableTitles: args.deliverables, acceptanceCriteria: args.acceptanceCriteria, inputs: args.inputs ?? [], dependencyTaskIds: args.dependencyTaskIds ?? [] });
-          const current = this.requireRun(run.id);
-          await this.store.updateRun(run.id, { artifacts: [...current.artifacts, { id: randomUUID(), title: `任务规划：${args.title}`,
-            content: JSON.stringify(task, null, 2), mediaType: 'application/json' }] });
+          const artifact = { id: randomUUID(), title: `任务规划：${args.title}`,
+            content: JSON.stringify(task, null, 2), mediaType: 'application/json' };
+          await this.store.updateRun(run.id, current => ({ artifacts: [...current.artifacts, artifact] }));
           return task;
         }),
       tool('worker_deliver', '提交本轮可供用户验收的真实文字或已存在的项目文件。提交不会自行验收或推进流程。',
@@ -1098,12 +1141,19 @@ export class WorkforceRuntime {
             if (!(await lstat(target)).isFile()) throw new Error('交付路径必须是已存在的普通项目文件');
             snapshot = await this.snapshotArtifact(run, args.path);
           } else snapshot = { content: args.content as string, mediaType: 'text/markdown' };
-          const current = this.requireRun(run.id);
-          const previous = typeof args.path === 'string' ? current.artifacts.find(artifact => artifact.path === args.path) : undefined;
-          const artifact: RunArtifact = { id: previous?.id ?? randomUUID(), title: args.title,
-            ...(typeof args.path === 'string' ? { path: args.path } : {}), ...snapshot };
-          await this.store.updateRun(run.id, { artifacts: previous ? current.artifacts.map(item => item.id === previous.id ? artifact : item) : [...current.artifacts, artifact] });
-          return artifact;
+          const path = typeof args.path === 'string' ? args.path : undefined;
+          const title = args.title;
+          const id = randomUUID();
+          // Another tool may have committed while the file was being read.
+          const updated = await this.store.updateRun(run.id, current => {
+            const artifacts = [...current.artifacts];
+            const index = path === undefined ? -1 : artifacts.findIndex(item => item.path === path);
+            const artifact: RunArtifact = { id: artifacts[index]?.id ?? id, title, ...(path === undefined ? {} : { path }), ...snapshot };
+            if (index < 0) artifacts.push(artifact);
+            else artifacts[index] = artifact;
+            return { artifacts };
+          });
+          return updated.artifacts.find(item => path === undefined ? item.id === id : item.path === path)!;
         }),
       tool('worker_consult', '仅在特别必要时向其他流程负责人咨询一个具体问题，必须说明必要原因；不执行其他流程或扩大激活人员范围。',
         { employeeId: str, request: str, reason: str }, ['employeeId', 'request', 'reason'], (args, execution, run) =>
@@ -1133,10 +1183,6 @@ export class WorkforceRuntime {
     }
     const live = this.live.get(run.id);
     if (!live || live.controller.signal.aborted) throw new Error('当前负责人任务已停止');
-    const tree = this.store.snapshot().runs.filter(item => item.id === live.rootId || this.ancestors(item).some(parent => parent.id === live.rootId));
-    if (tree.length >= this.config.maxTreeRuns) throw new Error('达到团队任务总数限制');
-    const activeChildren = [...this.live.keys()].filter(id => this.requireRun(id).parentRunId === run.id).length;
-    if (activeChildren >= Math.min(...this.authorities(current).map(employee => employee.modules.collaboration.maxConcurrent))) throw new Error('达到并行委派上限');
     execution.signal.throwIfAborted();
     const child = await this.enqueue({ projectId: run.projectId, employeeId: target.id,
       request: consultationReason === undefined ? request : `必要的跨步骤咨询，原因：${consultationReason}\n仅回答以下具体协作问题，不启动你负责的其他步骤，不复制私有知识或完整会话：\n${request}`,
