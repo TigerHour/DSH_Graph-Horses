@@ -259,7 +259,14 @@
     "wikiNetwork": [
       "sigma",
       "fallback"
-    ]
+    ],
+    "publicRebuild": {
+      "commit": "ba6198f168b536d3e839ff7e151047d2901950ef",
+      "anonymous": true,
+      "core.autocrlf": false,
+      "sha256": "09f9d0f0864d458d4dd87908f84edd7fe749516bdd58e3c8b755f1a6c92b58f5",
+      "logSha256": "450d36ad4d6e882140a80f61e8b733678947731b623b458cc333134f77efeef1"
+    }
   },
   "market": {
     "commit": "b1b4e2b1fe54d75160fa9ae866bb33c60d34abf7",
@@ -283,6 +290,55 @@
         "local future-version simulation detects a higher compatible Git build and skips incompatible builds",
         "official removal, restart, unmounted API and independent index removal"
       ]
+    },
+    "online-git": {
+      "target": {
+        "spec": "git+https://github.com/TigerHour/DSH_Graph-Horses.git#b1b4e2b1fe54d75160fa9ae866bb33c60d34abf7"
+      },
+      "update": "git",
+      "checks": [
+        "official market recommends the expected compatible bundle and exact install target",
+        "the Discover detail page matches the document in the pinned commit",
+        "the installed bundle exposes its localized detail document",
+        "installation, restart, exact artifact digests, private state API and native update method",
+        "local future-version simulation detects a higher compatible Git build and skips incompatible builds",
+        "official removal, restart, unmounted API and independent index removal"
+      ],
+      "installedFiles": 419,
+      "index": "https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json",
+      "windowsTrials": [
+        {
+          "pnpm": "11.24.0",
+          "install": 0,
+          "remove": 0,
+          "logSha256": "74f68ed8bdcd13e208e2cb2121c46af0c754ad612bd520f5e6b96121104d95b8"
+        },
+        {
+          "pnpm": "11.29.1",
+          "install": 0,
+          "remove": 0,
+          "logSha256": "c06b4aa19b30ac8259e3d54b251b4ea2e6dcc03e39222f68002b6a9db53fef6b"
+        },
+        {
+          "pnpm": "12.30.1",
+          "install": 0,
+          "remove": 0,
+          "logSha256": "196214a28f4da4b8d8030f8bac4ef2fe80ed3ba290178edb18bb9b951d1dfef4"
+        }
+      ],
+      "indexSha256": "41bdbbe00f06b830bedfb1987426a15eee0a38107b2621baeac00d26f3d5080b"
+    },
+    "windowsCaveat": {
+      "distribution": "@pnpm/exe",
+      "version": "11.24.0",
+      "platform": "win32-x64",
+      "operation": "remove",
+      "intermittentExitCode": 3221225477,
+      "observedAfterExit": {
+        "profileDependency": false,
+        "bundle": false,
+        "installedFiles": false
+      }
     }
   },
   "scope": {
@@ -307,6 +363,7 @@
     "audit-main.json": "382f9233f5066003f090905f3bfc9cbeda5d60b40cdb4f395d0af5cc1da07a09",
     "audit-wiki.json": "519bca292a0d8fef7deadbdfcc69301627668017aec11c79c9c4c5979e0c2616",
     "direct-git.json": "38360cb649291a5e12824c3f6596559685e6b2389b66e472b37fcf4daf5373c0",
+    "online-git.json": "63b9410b5d1cfe5d1f86f2a98ae05cb5036cff3d88baff063c5308b489881f4f",
     "build-b1.log": "50d338dba0f11b0c58f0e51de413b3dc918397100a237b8c6f35f775a862d969",
     "suite-b1.log": "4f6382c66b13b641bf4bb5e52af94ea15a4e4b889767069bbefa5c7859d29c71",
     "repro-b1.log": "7e747867606f47446ef2c696137b8f599f440ca2f49d76fca92dc6cd20925dc3",

@@ -32,6 +32,8 @@ https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.j
 - **从 DSH `0.3.0-rc.2` 升级**。插件版本仍为 `0.3.0`。同号构建不会出现更高版本提示，请核对新包哈希及 `engines.dsh`。
 - **停止接收此来源**。在“发现”中删除该索引。移除来源不会卸载插件，完整清理请按上方指南操作。
 
+Windows 上独立版 pnpm 11.24.0 偶发移除报错。使用 npm 分发的 pnpm 11.29.1 和 Windows 版 12.30.1 时，公网安装、更新识别和卸载复测均通过。详见[复测记录](../integration/verification-0.3.0-dsh-rc.4.md#公网安装复测)。
+
 [DSH 官方使用指南](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/user/guide/plugin-market.zh.md) · [发布与验证流程](./PUBLISH.md) · [报告问题](https://github.com/TigerHour/DSH_Graph-Horses/issues)
 
 ## English

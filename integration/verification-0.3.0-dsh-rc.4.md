@@ -27,10 +27,26 @@
 
 [Git 市场](../market/README.md) 采用固定提交。刷新时由 DSH 检测可更新版本，安装仍需确认。rc.2 与 rc.4 的插件版本同为 `0.3.0`，请按[升级说明](./README.md) 使用独立安装来源。公共 npm 上架状态与回环测试分开核对，只有实际下载并验证公共 npm 归档之后才会生成对应的 npm 索引。
 
+### 公开源码重建
+
+匿名克隆 [main 的交付提交](https://github.com/TigerHour/DSH_Graph-Horses/commit/ba6198f168b536d3e839ff7e151047d2901950ef)，关闭 Git 的自动换行转换，获取分发标签后，分别在项目和 Wiki 目录执行 `npm ci`。`npm run market:check`、`npm run build`、`npm pack` 均通过。输出归档的 SHA-256 与交付物相同，源码工作树干净。
+
+### 公网安装复测
+
+通过不带登录凭据的 HTTPS 请求检查[市场索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)、图标、归档和校验文件，均返回 HTTP 200，无重定向，内容与验收文件相同。
+
+从该公网索引开始，以下三次测试分别创建全新的 Web profile 和包缓存。每次都在 DSH 中看到中文详情、正确推荐版本和 Git 更新方式，验证真实安装、重启、受保护的状态接口、更新检测、移除、再次重启和移除索引。
+
+| Windows x64 的包管理器 | 安装退出码 | 与归档一致的文件 | 移除退出码 | 移除后 API |
+| --- | ---: | ---: | ---: | --- |
+| pnpm 11.24.0（npm 分发） | 0 | 419 / 419 | 0 | 已撤销 |
+| pnpm 11.29.1（npm 分发） | 0 | 419 / 419 | 0 | 已撤销 |
+| pnpm 12.30.1（Windows x64 原生程序） | 0 | 419 / 419 | 0 | 已撤销 |
+
 ### Windows 移除复测
 
 回环 npm 仓库提供该归档，DSH 识别更新方式为 `registry`，安装后逐一比对 419 个文件。Windows 独立版 pnpm 11.24.0 在部分移除测试中打印完成后异常退出，其中一次退出码为 `3221225477`。当时 profile 依赖、bundle 和安装文件均已移除，但 DSH 返回操作失败。这些运行按失败记录。换用 npm 分发的 pnpm 11.24.0 和新 profile 复测，安装、移除退出码均为 0，重启和索引清理均通过。没有改写 DSH 或用户全局 pnpm。尚未确认异常的根因。
 
-如遇类似报错，请重启相应 profile，检查“已安装”与插件入口。若仍有该插件，请按[官方移除步骤](./README.md)处理。普通移除保留数据，勿手工删除共享目录。
+如遇类似报错，请重启相应 profile，检查“已安装”与插件入口。若仍有该插件，可使用已通过上述测试的 pnpm 11.29.1 或 12.30.1，按[官方移除步骤](./README.md)处理。普通移除保留数据，勿手工删除共享目录。
 
 [安装与卸载](./README.md) · [复现、发布与回读](../market/PUBLISH.md) · [第三方许可](./THIRD_PARTY_NOTICES.md)

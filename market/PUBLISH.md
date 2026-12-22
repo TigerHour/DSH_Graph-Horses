@@ -4,7 +4,7 @@
 
 ## 1. 准备同一份归档
 
-按 [ADR-003](../docs/decisions/003-host-aligned-versioning.md) 确认宿主、插件版本和独立构建标签。使用官方发行版的 `package.json` 设置 `DSH_INSTALLATION_MANIFEST`，安装项目和 Wiki 的锁定依赖，在仓库根目录执行以下命令。
+按 [ADR-003](../docs/decisions/003-host-aligned-versioning.md) 确认宿主、插件版本和独立构建标签。在 Windows 上复现归档时，用 `git clone -c core.autocrlf=false` 保持源码的 LF 换行。使用官方发行版的 `package.json` 设置 `DSH_INSTALLATION_MANIFEST`，安装项目和 Wiki 的锁定依赖，在仓库根目录执行以下命令。
 
 ```sh
 npm run check:version
@@ -39,7 +39,7 @@ node scripts/market-bundle.mjs releases/v0.3.0-dsh-rc.4/dsh-plugin-composable-wo
 
 此命令通过临时 Git 索引创建仅供分发的提交，返回 `commit` 和 `publishTimestamp`，不切换分支、不更新引用、不推送。分发树由归档内容、从随包锁还原的 `package-lock.json` 及固定字节的 `.gitattributes` 构成。Git 安装无需构建 Harness。
 
-将输出写入本次验收记录的 `market` 字段，用全新标签 `bundle-v0.3.0-dsh-rc.4` 保留该提交。`npm run market:refresh` 会根据验收记录、包内中英文元数据和历史索引生成 `index.json` 及图标，使用 DSH 官方解析器检查推荐顺序、来源与安装参数。`npm run market:check` 校验现有索引与构建身份。校验需要本次分发提交，浅克隆须先获取对应标签。
+将输出写入本次验收记录的 `market` 字段，用全新标签 `bundle-v0.3.0-dsh-rc.4` 保留该提交。`npm run market:refresh` 会根据验收记录、包内中英文元数据和历史索引生成 `index.json` 及图标，使用 DSH 官方解析器检查推荐顺序、来源与安装参数。`npm run market:check` 校验现有 Git 索引与构建身份。校验需要本次分发提交，浅克隆须先获取对应标签。
 
 先发布已验收的分发标签，再以本地索引运行 `npm run test:market`。该检查通过官方市场和插件管理器安装固定提交，重启并验证更新方式，在仅回环可见的临时索引中模拟后续可用版本，最后移除插件与索引。
 
