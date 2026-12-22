@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 const root=resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const out=resolve(process.env.WORKFORCE_WIKI_COMPONENT_ARTIFACTS || resolve(root,'artifacts/wiki-circle-validation/component-regression'));await mkdir(out,{recursive:true});
 const entry=`import {useRef,useState} from 'react';import{createRoot}from'react-dom/client';
-import{WikiNetwork}from'${root}/third_party/llm-wiki/web/WikiNetwork.tsx';import{WikiI18nProvider}from'${root}/third_party/llm-wiki/web/i18n.tsx';import'${root}/third_party/llm-wiki/web/styles.css';
+import{WikiNetwork}from'./third_party/llm-wiki/web/WikiNetwork.tsx';import{WikiI18nProvider}from'./third_party/llm-wiki/web/i18n.tsx';import'./third_party/llm-wiki/web/styles.css';
 const ids=['a','b','c','d','e','p','q'],pairs=[['a','b'],['b','c'],['c','d'],['d','e'],['p','q']];
 const view={schemaVersion:1,spaceId:'smoke',version:1,status:{state:'ready'},pages:ids.map(id=>({id,path:id+'.md',type:'concept',title:id,content:'# '+id,aliases:[],entryIds:['entry-'+id],citations:[],links:[]})),graph:{kind:'semantic',nodes:ids.map(id=>({id,path:id+'.md',label:id,type:'concept',community:id==='p'||id==='q'?1:0,linkCount:pairs.filter(pair=>pair.includes(id)).length})),edges:pairs.map(([source,target],i)=>({id:'edge-'+i,source,target,weight:1,relations:[{id:'rel-'+i,sourceId:source,targetId:target,predicate:'depends on',basis:'explicit',entryIds:['entry'],citations:[{sourceId:'s',sourceVersion:1,startLine:1,endLine:1}]}]})),communities:[]}};
 function Fixture(){const[selected,setSelected]=useState('a'),[exploration,setExploration]=useState(),[request,setRequest]=useState(),[reader,setReader]=useState(false);const nonce=useRef(0);

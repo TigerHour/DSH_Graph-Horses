@@ -152,9 +152,20 @@ function emptyPacket(layer: ContextLayer, countMode: string, reason?: AActivatio
   return { kind: 'workforce-knowledge-context', packetId: '000000000000000000000000', layer, pieces: [], directory: [], metadata: { documentCount: 0, omittedDocumentCount: 0 },
     ...(reason ? { reason } : {}), truncated: false, tokenEstimate: 0, countMode };
 }
-function desiredRanges(document: ContextDocument, requested: Range, options: ContextPacketOptions): Range[] {
-  if (options.cursor || options.startLine !== undefined) return [requested];
-  const terms = queryTerms(options.query); if (!terms.length || document.layer === 'C') return [requested];
+function compare(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0; }
+
+/** Cheap lower bound before constructing any pieces, copying citations or sorting. */
+function mayFitOverview(documents: readonly ContextDocument[], budget: number): boolean {
+  for (const document of documents) {
+    // Both directory and piece always serialize layer, id, library and version.
+    budget -= 2 * (document.id.length + 40) + document.content.length;
+    if (budget < 0) return false;
+  }
+  return true;
+}
+
+function desiredRanges(document: ContextDocument, requested: Range, options: ContextPacketOptions, terms: string[]): Range[] {
+  if (options.cursor || options.startLine !== undefined || !terms.length || document.layer === 'C') return [requested];
   const { lines, starts } = linesFor(document.content);
   const ranking = lines.map((line, index) => ({ index, score: score(line, terms) })).filter(item => item.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index);
@@ -179,14 +190,6 @@ export function createContextPacket(documents: ContextDocument[], options: Conte
   const counter = options.counter ?? defaultContextCounter;
   const countMode = options.countMode ?? (options.counter ? 'custom-token-counter' : DEFAULT_COUNT_MODE);
   const maxTokens = validBudget(options.maxTokens ?? (layer === 'A' ? DEFAULT_CONTEXT_LIMITS.aRead : layer === 'B' ? DEFAULT_CONTEXT_LIMITS.bRead : DEFAULT_CONTEXT_LIMITS.cTarget));
-  const query = options.query ?? options.cursor?.query;
-  const terms = queryTerms(query);
-  let ranked = [...documents].sort((a, b) => (score(b.title, terms) * 3 + score(b.content, terms)) - (score(a.title, terms) * 3 + score(a.content, terms)));
-  if (options.cursor) {
-    const index = ranked.findIndex(document => identity(document) === identity(options.cursor!));
-    if (index < 0) throw new Error('Continuation document/version is unavailable');
-    ranked = ranked.slice(index);
-  }
   let packet = emptyPacket(layer, countMode, options.reason);
   packet.metadata.documentCount = documents.length;
   if (options.navigationOnly) packet.metadata.navigationOnly = true;
@@ -199,13 +202,34 @@ export function createContextPacket(documents: ContextDocument[], options: Conte
     candidate.packetId = createHash('sha256').update(JSON.stringify(visible)).digest('hex').slice(0, 24);
     return finish(candidate, counter).tokenEstimate <= maxTokens;
   };
+  // DSH retains the visible task snapshot. A question is only a ranking hint when
+  // the overview is too large. Never cache evidence or grants between requests.
+  if (layer === 'C' && counter === defaultContextCounter && !options.navigationOnly && !options.cursor
+    && options.startLine === undefined && options.endLine === undefined && options.startColumn === undefined && options.endColumn === undefined
+    && mayFitOverview(documents, maxTokens)) {
+    const ordered = [...documents].sort((a, b) => compare(a.library, b.library) || compare(a.id, b.id) || a.version - b.version);
+    const complete = { ...packet, directory: ordered.map(directoryFor),
+      pieces: ordered.map(document => piece(document, { start: 0, end: document.content.length })) };
+    if (measure(complete)) return complete;
+  }
   if (!measure(packet)) throw new ContextBudgetError();
+  const query = options.query ?? options.cursor?.query;
+  const terms = queryTerms(query);
+  let ranked = !terms.length || documents.length === 1 ? [...documents] : documents
+    .map(document => ({ document, weight: score(document.title, terms) * 3 + score(document.content, terms) }))
+    .sort((a, b) => b.weight - a.weight)
+    .map(entry => entry.document);
+  if (options.cursor) {
+    const index = ranked.findIndex(document => identity(document) === identity(options.cursor!));
+    if (index < 0) throw new Error('Continuation document/version is unavailable');
+    ranked = ranked.slice(index);
+  }
+
   let omitted = false;
   for (let docIndex = 0; docIndex < ranked.length; docIndex++) {
     const document = ranked[docIndex]!;
     const requestOptions = { ...options, query, ...(docIndex ? { cursor: undefined, startLine: undefined, endLine: undefined, startColumn: undefined, endColumn: undefined } : {}) };
     const requested = bounds(document, requestOptions);
-    const ranges = desiredRanges(document, requested, requestOptions);
     const base = clone(packet); base.directory.push(directoryFor(document));
     base.metadata.omittedDocumentCount = documents.length - base.directory.length;
     const nextDocument = ranked[docIndex + 1];
@@ -215,7 +239,7 @@ export function createContextPacket(documents: ContextDocument[], options: Conte
     const whole = clone(base); whole.pieces.push(piece(document, requested));
     if (measure(whole)) { packet = whole; continue; }
     let selected = base; let added = false;
-    for (const desired of ranges) {
+    for (const desired of desiredRanges(document, requested, requestOptions, terms)) {
       const candidate = clone(selected); candidate.pieces.push(piece(document, desired));
       candidate.truncated = true;
       candidate.continuation = [...missingRanges(document, requested, candidate.pieces, query), ...(base.continuation ?? [])];

@@ -12,7 +12,7 @@
 
 该能力遵守 [ADR-001](../decisions/001-official-plugin-boundary.md)：只使用插件自己的数据目录和官方公开服务，不修改 Harness，不直接操作原生 Session 数据库。
 
-公开接入以已声明的 `@deepseek-ai/dsh-llm@0.3.0-rc.2` 为依据，使用导出的 `LlmRuntime.stream(GenerateOptions)`，以 `provider`、`model`、`reasoningEffort`、`system`、`messages` 和 `signal` 发起单次请求；负责人默认模型通过 `modelController.catalog().default` 读取。官方源位置见 [LLM 服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/llm/llm/src/index.ts)与 [GenerateOptions](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/llm/llm/src/types.ts)。知识仓储、管理员队列和扩展后的 `worker_memory_search` 是本插件能力，不是新增的宿主官方接口。
+公开接入以已声明的 `@deepseek-ai/dsh-llm@0.3.0-rc.4` 为依据，使用导出的 `LlmRuntime.stream(GenerateOptions)`，以 `provider`、`model`、`reasoningEffort`、`system`、`messages` 和 `signal` 发起单次请求；负责人默认模型通过 `modelController.catalog().default` 读取。官方源位置见 [LLM 服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/llm/llm/src/index.ts)与 [GenerateOptions](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/llm/llm/src/types.ts)。知识仓储、管理员队列和扩展后的 `worker_memory_search` 是本插件能力，不是新增的宿主官方接口。
 
 ## 知识归属与目录
 

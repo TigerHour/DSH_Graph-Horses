@@ -56,6 +56,24 @@ export class WorkforceStore {
     return store;
   }
   snapshot(): WorkforceState { return clone(this.state); }
+  private serialized?: string;
+
+  /** A profile owns at most one small, immutable JSON response. Never share mutable snapshots. */
+  snapshotJson(): string {
+    if (this.serialized !== undefined) return this.serialized;
+    const json = JSON.stringify(this.state);
+    if (Buffer.byteLength(json) <= 2 * 1024 * 1024) this.serialized = json;
+    return json;
+  }
+
+  clearSnapshotJson(): void { this.serialized = undefined; }
+
+  private replaceState(state: WorkforceState): void {
+    // Reload and idempotent replay may replace the object without incrementing its revision.
+    this.clearSnapshotJson();
+    this.state = state;
+  }
+
   get revision(): number { return this.state.revision; }
   /** Project synchronization must not copy every employee, memory and historical run. */
   listProjects(): WorkforceState['projects'] { return clone(this.state.projects); }
@@ -68,7 +86,7 @@ export class WorkforceStore {
   /** Trusted domain transactions share the same revision check and atomic disk commit. */
   transaction<T>(operation: (state: WorkforceState) => T, options: Pick<MutationOptions, 'expectedRevision'> = {}, replay?: (state: WorkforceState) => T | undefined): Promise<T> { return this.mutate(options, operation, replay); }
   reload(): Promise<WorkforceState> {
-    const job = this.pending.then(async () => { this.state = await loadState(this.filePath); return this.snapshot(); });
+    const job = this.pending.then(async () => { this.replaceState(await loadState(this.filePath)); return this.snapshot(); });
     this.pending = job.catch(() => undefined); return job;
   }
   private mutate<T>(options: MutationOptions, operation: (next: WorkforceState) => T | Promise<T>, replay?: (state: WorkforceState) => T | undefined): Promise<T> {
@@ -76,12 +94,12 @@ export class WorkforceStore {
     const job = this.pending.then(() => withLock(this.filePath, async () => {
       const disk = await loadState(this.filePath);
       const previous = replay?.(disk);
-      if (previous !== undefined) { this.state = disk; return clone(previous); }
+      if (previous !== undefined) { this.replaceState(disk); return clone(previous); }
       if (checkedOptions.expectedRevision !== undefined && checkedOptions.expectedRevision !== this.state.revision) throw new WorkforceError('CONFLICT', '工作区配置已更新，请刷新后重试');
       if (disk.revision !== this.state.revision) throw new WorkforceError('CONFLICT', '其他实例已写入配置，请重新载入后重试');
       const next = clone(this.state); const result = await operation(next);
       synchronizeConversationWorkflowLibrary(next, (input, teamId) => this.addEmployee(next, input, teamId));
-      next.revision += 1; validateState(next); await atomicWrite(this.filePath, next); this.state = next;
+      next.revision += 1; validateState(next); await atomicWrite(this.filePath, next); this.replaceState(next);
       for (const listener of this.listeners) { try { listener(); } catch { /* A subscriber cannot undo a committed transaction. */ } }
       return clone(result);
     }));

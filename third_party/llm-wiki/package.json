@@ -6,7 +6,7 @@
   "type": "module",
   "description": "One separately licensed LLM Wiki component shared by all Workforce knowledge spaces",
   "dependencies": {
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.2",
     "graphology": "0.26.0",
     "graphology-communities-louvain": "2.0.2",
     "graphology-layout-forceatlas2": "0.10.1",

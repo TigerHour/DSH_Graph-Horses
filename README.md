@@ -18,13 +18,21 @@ Start with one specialist, assemble a team, and turn its responsibilities into a
 
 [简体中文](#zh) · [English](#en) · [安装 / Installation](#zh-install) · [使用 / Usage](#zh-usage) · [English quick start](#en-install)
 
-[下载插件 / Download plugin](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.3.0/dsh-plugin-composable-workforce-0.3.0.tgz) · [SHA-256](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.3.0/dsh-plugin-composable-workforce-0.3.0.tgz.sha256) · [版本说明 / Release notes](https://github.com/TigerHour/DSH_Graph-Horses/blob/main/integration/verification-0.3.0.md)
+[下载插件 / Download plugin](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.3.0-dsh-rc.4/dsh-plugin-composable-workforce-0.3.0.tgz) · [SHA-256](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.3.0-dsh-rc.4/dsh-plugin-composable-workforce-0.3.0.tgz.sha256) · [版本说明 / Release notes](https://github.com/TigerHour/DSH_Graph-Horses/blob/main/integration/verification-0.3.0-dsh-rc.4.md)
 
 > 下载 `.tgz` 安装插件；GitHub 的 Source code ZIP 是开发源码。当前版本为带已知限制的预发布。
 
-插件 **`0.3.0`** 精确适配 **DSH `0.3.0-rc.2`**。从上一版插件 `0.2.3` 和 DSH `0.2.3-alpha.3` 升级时，请安装新版宿主，在同一 profile 下添加新归档，重启宿主并刷新页面。插件版本取宿主的主、次、补丁号，同版本构建按独立标签和 SHA-256 区分。详见[版本策略](docs/decisions/003-host-aligned-versioning.md)。
+插件 **`0.3.0`** 精确适配 **DSH `0.3.0-rc.4`**。若已安装 `rc.2` 对应的 `0.3.0`，请先升级宿主，再从独立的 `v0.3.0-dsh-rc.4` 路径添加新包。两者数字版本相同，DSH 不会提示更高版本。保留数据卸载后也可切换到市场来源。重启对应 profile 并刷新页面。[版本策略](docs/decisions/003-host-aligned-versioning.md)
 
-Plugin **0.3.0** targets exactly **DSH 0.3.0-rc.2**. To upgrade from plugin 0.2.3 on DSH 0.2.3-alpha.3, install the new host, add this archive to the same profile, restart the host and refresh the page. The plugin uses the host’s major.minor.patch. Separate build tags and checksums distinguish revisions. See the [version policy](docs/decisions/003-host-aligned-versioning.md).
+Plugin **0.3.0** targets exactly **DSH 0.3.0-rc.4**. The previous rc.2 build shares its version. Upgrade DSH and add the new archive from the distinct `v0.3.0-dsh-rc.4` path, or remove the previous copy while retaining data and install through Discover. Restart the profile and refresh.
+
+### 插件市场 · Discover
+
+[Graph Horses 插件市场](https://github.com/TigerHour/DSH_Graph-Horses/tree/main/market) · [复制索引地址 / Index URL](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)
+
+在 **插件 → 实验性插件** 开启 **自定义插件索引**，再到 **发现 → 添加索引源** 粘贴上方索引地址。检查版本和来源，确认安装。此第三方索引由 TigerHour 维护。DSH 刷新索引时检查同一 Git 来源的更高兼容版本，安装更新需确认。
+
+In **Plugins → Experimental plugins**, enable **Custom plugin indexes**. In **Discover**, add the index URL above. Verify the source and confirm installation. DSH checks this third-party feed for compatible higher Git versions on refresh. Confirm updates in DSH.
 
 > Install the `.tgz` plugin package. GitHub’s Source code ZIP contains development sources. This is a prerelease with documented limitations.
 >
@@ -122,15 +130,15 @@ node lib/upgrade-software-defaults.js --state /absolute/plugin/state.json --host
 
 | 项目 | 当前范围 |
 | --- | --- |
-| DSH | 目标为官方 **DeepSeek Harness `0.3.0-rc.2`**；其他版本需要重新验证。 |
+| DSH | 目标为官方 **DeepSeek Harness `0.3.0-rc.4`**；其他版本需要重新验证。 |
 | Node.js | `24.x >=24.22.3` / `>=26.13.1`，与目标官方 DSH 的运行要求一致。 |
 | 界面 | DSH Web；Desktop 必须与目标 DSH 版本一致并单独验收。插件界面跟随 DSH 的中文／English 设置，业务内容保持原文。 |
 | 模型 | 在 DSH 中配置可用模型；员工可继承 DSH 默认值或选择单独的岗位模型。 |
 | 安装包 | 维护者提供的 `dsh-plugin-composable-workforce-0.3.0.tgz` 及对应 SHA-256。 |
 
-2026-12-16 核对时，[GitHub 最新发行版](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2) 和 npm 的 `latest`、`next` 都指向 `0.3.0-rc.2`。请显式安装 `@deepseek-ai/dsh@0.3.0-rc.2`，并查看[归档验收范围](integration/verification-0.3.0.md)。
+2026-12-22 核对时，[GitHub 最新发行版](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4) 和 npm 的 `latest`、`next` 都指向 `0.3.0-rc.4`。请显式安装 `@deepseek-ai/dsh@0.3.0-rc.4`，并查看[归档验收范围](integration/verification-0.3.0-dsh-rc.4.md)。
 
-正式安装只需要受支持的官方 DSH 和插件 `.tgz`，无需克隆、修改或重建 Harness。先核对归档校验和并停止目标宿主，再使用自己的 `DSH_HOME` 与 profile：
+也可以用下列本地归档方式安装。只需受支持的官方 DSH 和插件 `.tgz`，无需克隆、修改或重建 Harness。先核对归档校验和并停止目标宿主，再使用自己的 `DSH_HOME` 与 profile：
 
 ```sh
 # 替换为你的 DSH 数据目录、profile 和插件归档绝对路径。
@@ -151,7 +159,7 @@ DSH_HOME=/absolute/dsh-home dsh plugin --profile web add \
 
 #### 官方 Desktop 桌面版
 
-DSH 已提供官方 Desktop。请从 [DSH 官网](https://deepseek-harness.github.io/deepseek-harness/)下载。桌面版共用 Web 插件机制，本插件使用同一个 `.tgz`；Web 与 Desktop 各有自己的 profile，安装到 Web 不会自动安装到 Desktop。此前 macOS Apple Silicon Desktop 实测对应旧构建 `0.2.1-rc.3`，不能作为 `0.3.0-rc.2` 的验收证据。当前归档的 Desktop 验收范围以[本次记录](integration/verification-0.3.0.md)为准；未列明的平台和架构不在验收范围内。安装前核对 App 版本，旧 `0.2.1-rc.3` Desktop 应继续使用对应的旧插件包。
+DSH 已提供官方 Desktop。请从 [DSH 官网](https://deepseek-harness.github.io/deepseek-harness/)下载。桌面版共用 Web 插件机制，本插件使用同一个 `.tgz`；Web 与 Desktop 各有自己的 profile，安装到 Web 不会自动安装到 Desktop。此前 macOS Apple Silicon Desktop 实测对应旧构建 `0.2.1-rc.3`，不能作为 `0.3.0-rc.4` 的验收证据。当前归档的 Desktop 验收范围以[本次记录](integration/verification-0.3.0-dsh-rc.4.md)为准；未列明的平台和架构不在验收范围内。安装前核对 App 版本，旧 `0.2.1-rc.3` Desktop 应继续使用对应的旧插件包。
 
 首次打开 Desktop 完成原生初始化，然后退出应用。请使用 **Desktop 自带的 dsh 命令**安装到 `desktop` profile；npm 安装的 `dsh` 不允许管理该保留 profile。macOS 安装在 `~/Applications` 时，例如：
 
@@ -211,7 +219,9 @@ DSH 已提供官方 Desktop。请从 [DSH 官网](https://deepseek-harness.githu
 
 自动登记的文件成果限本地项目。远端主机上的工具操作不会创建、修改或删除本地同名成果。
 
-历史轻咨询配置仍禁止执行工具。在 DSH `0.3.0-rc.2` 的原生工具执行器下，咨询轮次可隐藏继承的工具；使用 PTC 执行器时，宿主可能继续声明 `run_code`，但新生成或历史中的调用都会被插件守卫拒绝。插件保留宿主执行器，不承诺 PTC 模式下工具声明完全为空。
+DSH 内置 Chat 预设在原生注册器中只允许 `web_search` 与 `web_fetch`。Chat 工作区和工具预设是两个独立设置。文件、委派等操作需要支持相应工具的项目预设。插件不会扩大宿主的工具白名单。
+
+历史轻咨询配置仍禁止执行工具。在 DSH `0.3.0-rc.4` 的原生工具执行器下，咨询轮次可隐藏继承的工具；使用 PTC 执行器时，宿主可能继续声明 `run_code`，但新生成或历史中的调用都会被插件守卫拒绝。插件保留宿主执行器，不承诺 PTC 模式下工具声明完全为空。
 
 输入开销与前缀缓存设计见[身份问答核查](docs/audits/2026-10-26-employee-identity-cache.md)。原生历史保留，模型名可能由 DSH 继续记忆；仅凭显示的模型名不能判断是否由员工处理。旧独立工作单仍可查看和验收，历史交接与输入保护保留。
 
@@ -309,7 +319,7 @@ node /installed/plugin/scripts/plugin.mjs purge \
 
 ### 验证状态与已知限制
 
-当前 `0.3.0` 迁移到官方 DSH `0.3.0-rc.2`；归档验证、宿主完整性与平台范围见[0.3.0 验收记录](integration/verification-0.3.0.md)。历史 `0.2.1` 修复跨对话锁定、额外任务硬预算、知识冷启动和失败自动编纂，并增加原生缓存兼容上下文与完整用量展示；原证据保留在[0.2.1 构建验收记录](integration/verification-0.2.1-plugin.5.md)。会话保留标准按 [ADR-004](docs/decisions/004-session-archive-retention.md) 执行。
+当前 `0.3.0` 迁移到官方 DSH `0.3.0-rc.4`；归档验证、宿主完整性与平台范围见[0.3.0 验收记录](integration/verification-0.3.0-dsh-rc.4.md)。历史 `0.2.1` 修复跨对话锁定、额外任务硬预算、知识冷启动和失败自动编纂，并增加原生缓存兼容上下文与完整用量展示；原证据保留在[0.2.1 构建验收记录](integration/verification-0.2.1-plugin.5.md)。会话保留标准按 [ADR-004](docs/decisions/004-session-archive-retention.md) 执行。
 
 0.29.2 修复切换原生权限后工作流误锁：普通空闲对话中，官方不唤醒模型的权限通知不再视为任务；运行中、真实排队输入及需交接的保留会话仍保持保护。权限与通知保持原样，不自动调用模型。见[0.29.2 验收记录](integration/verification-0.29.2.md)。
 
@@ -343,7 +353,7 @@ npm ci
 npm --prefix third_party/llm-wiki ci --ignore-scripts
 
 # 可选开发链接方式：已有兼容 SDK 源码目录时使用。
-# DSH_SOURCE_PATH=/absolute/deepseek-harness-0.3.0-rc.2 npm run setup
+# DSH_SOURCE_PATH=/absolute/deepseek-harness-0.3.0-rc.4 npm run setup
 
 npm run typecheck
 npm run build
@@ -473,15 +483,15 @@ The tool creates an owned backup and commits once. Full plugin cleanup removes t
 
 | Requirement | Current scope |
 | --- | --- |
-| DSH | Targets official **DeepSeek Harness `0.3.0-rc.2`**; other versions require separate validation. |
+| DSH | Targets official **DeepSeek Harness `0.3.0-rc.4`**; other versions require separate validation. |
 | Node.js | `24.x >=24.22.3` / `>=26.13.1`, matching the target official DSH runtime requirement. |
 | Interface | DSH Web. Desktop must match the target DSH version and pass separate acceptance. UI language follows DSH Chinese/English settings; user content stays in its original language. |
 | Models | Configure a working model in DSH. Employees can inherit the default or use an explicit role model. |
 | Distribution | The maintainer-provided `dsh-plugin-composable-workforce-0.3.0.tgz` and matching SHA-256 checksum. |
 
-On 2026-12-16 the [GitHub release](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2) and both npm channels (`latest` and `next`) pointed to `0.3.0-rc.2`. Install `@deepseek-ai/dsh@0.3.0-rc.2` explicitly and review the [archive acceptance record](integration/verification-0.3.0.md).
+On 2026-12-22 the [GitHub release](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4) and both npm channels (`latest` and `next`) pointed to `0.3.0-rc.4`. Install `@deepseek-ai/dsh@0.3.0-rc.4` explicitly and review the [archive acceptance record](integration/verification-0.3.0-dsh-rc.4.md).
 
-End users need the supported official DSH installation and the plugin `.tgz`. There is no requirement to clone, patch, or rebuild Harness. Verify the checksum, stop the target host, and install into your intended home and profile:
+For manual installation, use the supported official DSH release and the plugin `.tgz`. There is no requirement to clone, patch, or rebuild Harness. Verify the checksum, stop the target host, and install into your intended home and profile:
 
 ```sh
 # Replace the data directory, profile, and absolute archive path.
@@ -502,7 +512,7 @@ See the [installation and lifecycle guide](integration/README.md) for updates, o
 
 #### Official Desktop app
 
-DSH provides an official Desktop app from the [DSH website](https://deepseek-harness.github.io/deepseek-harness/). It shares the Web plugin system and uses the same `.tgz`. Web and Desktop have separate profiles; installing in Web does not install in Desktop. Earlier macOS Apple Silicon Desktop evidence applies to the previous `0.2.1-rc.3` build and does not establish `0.3.0-rc.2` compatibility. Consult the [current acceptance record](integration/verification-0.3.0.md) for Desktop scope; unlisted platforms and architectures are unverified. Check the App version before installation: the old `0.2.1-rc.3` Desktop must keep its matching older plugin package.
+DSH provides an official Desktop app from the [DSH website](https://deepseek-harness.github.io/deepseek-harness/). It shares the Web plugin system and uses the same `.tgz`. Web and Desktop have separate profiles; installing in Web does not install in Desktop. Earlier macOS Apple Silicon Desktop evidence applies to the previous `0.2.1-rc.3` build and does not establish `0.3.0-rc.4` compatibility. Consult the [current acceptance record](integration/verification-0.3.0-dsh-rc.4.md) for Desktop scope; unlisted platforms and architectures are unverified. Check the App version before installation: the old `0.2.1-rc.3` Desktop must keep its matching older plugin package.
 
 Open Desktop once to initialize it, then quit. Install into `desktop` with **the command bundled inside Desktop**; the npm CLI cannot manage this reserved profile. For a macOS app installed in `~/Applications`:
 
@@ -557,7 +567,9 @@ For a temporary employee, type `@` and choose the employee in the composer. That
 
 File artifacts are tracked automatically for the local project. Tools running on a remote host cannot create, overwrite or remove local artifact entries through a matching path.
 
-Legacy consultation settings still forbid tool execution. Under DSH 0.3.0-rc.2, inherited native-tool declarations can be hidden, while a PTC executor may retain its `run_code` declaration. The plugin guard rejects both new and historical program calls. The host executor is preserved; an empty PTC declaration set is not promised.
+The built-in Chat preset allows only `web_search` and `web_fetch` in its native registry. A Chat workspace and a tool preset are independent settings. File operations and delegation require an appropriate project preset.
+
+Legacy consultation settings still forbid tool execution. Under DSH 0.3.0-rc.4, inherited native-tool declarations can be hidden, while a PTC executor may retain its `run_code` declaration. The plugin guard rejects both new and historical program calls. The host executor is preserved; an empty PTC declaration set is not promised.
 
 See [Chat workspace behavior](docs/architecture/chat-workspace.md) and the [context/cache audit](docs/audits/2026-10-26-employee-identity-cache.md). Retained model names follow native DSH selection and do not prove employee residency. Earlier standalone work orders remain accessible for review and safe handoff.
 
@@ -655,7 +667,7 @@ Cleanup verifies ownership and removes this plugin's configuration, state, knowl
 
 ### Verification status and limitations
 
-The current 0.3.0 package targets official DSH 0.3.0-rc.2. See the [0.3.0 acceptance record](integration/verification-0.3.0.md) for archive validation, host integrity, and platform scope. Historical version 0.2.1 addressed cross-conversation locking, the additional default task-token cutoff, blocking knowledge startup and paid synthesis after failures, with native cache-compatible context and explicit usage accounting. Its evidence remains in the [0.2.1 build record](integration/verification-0.2.1-plugin.5.md). Session retention follows [ADR-004](docs/decisions/004-session-archive-retention.md).
+The current 0.3.0 package targets official DSH 0.3.0-rc.4. See the [0.3.0 acceptance record](integration/verification-0.3.0-dsh-rc.4.md) for archive validation, host integrity, and platform scope. Historical version 0.2.1 addressed cross-conversation locking, the additional default task-token cutoff, blocking knowledge startup and paid synthesis after failures, with native cache-compatible context and explicit usage accounting. Its evidence remains in the [0.2.1 build record](integration/verification-0.2.1-plugin.5.md). Session retention follows [ADR-004](docs/decisions/004-session-archive-retention.md).
 
 Version 0.29.2 fixes workflow controls incorrectly locking after a native permission change. Official non-waking permission notices in ordinary idle conversations no longer count as work. Active turns, real queued input and retained sessions requiring handoff stay protected. Permissions and notices remain intact; no model is started. See the [0.29.2 acceptance record](integration/verification-0.29.2.md).
 
@@ -688,7 +700,7 @@ npm ci
 npm --prefix third_party/llm-wiki ci --ignore-scripts
 
 # Optional development links when a compatible SDK checkout is already available.
-# DSH_SOURCE_PATH=/absolute/deepseek-harness-0.3.0-rc.2 npm run setup
+# DSH_SOURCE_PATH=/absolute/deepseek-harness-0.3.0-rc.4 npm run setup
 
 npm run typecheck
 npm run build

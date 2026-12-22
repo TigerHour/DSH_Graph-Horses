@@ -2,32 +2,40 @@
 
 插件使用独立 npm bundle，通过官方 `sidebar.panellist` 与 `main` 注册 `graph_horses` 全局页面。项目入口、配置与任务继续使用官方对话插槽和服务。安装、运行和卸载均不修改 Harness 源码、构建物、内置插件或其 `node_modules`。本目录旧的 `harness-workspace-slots.patch` 只保留历史证据，不进入安装包，不得应用它来准备宿主。
 
-兼容目标是官方 **0.3.0-rc.2**，要求 Node **^24.22.3 || >=26.13.1**（2026-12-16 核对 GitHub 发行记录和 npm latest、next 通道），声明在 `engines.dsh` 和 DSH `peerDependencies` 中。预检核对 `dsh.client.inject` 对应的 11 个包的版本及公开入口标识，包括 `sidebar.panellist`、`main` 和 `layout.selectPanel`。预检通过只说明接口存在；发布是否验收通过，以绑定最终归档 SHA-256 的生命周期记录为准。没有验证过的版本不应改版本号直接放行。
+兼容目标是官方 **0.3.0-rc.4**，要求 Node **^24.22.3 || >=26.13.1**（2026-12-22 核对 GitHub 发行记录和 npm latest、next 通道），声明在 `engines.dsh` 和 DSH `peerDependencies` 中。预检核对 `dsh.client.inject` 对应的 11 个包的版本及公开入口标识，包括 `sidebar.panellist`、`main` 和 `layout.selectPanel`。预检通过只说明接口存在；发布是否验收通过，以绑定最终归档 SHA-256 的生命周期记录为准。没有验证过的版本不应改版本号直接放行。
+
+## 从第三方市场安装与更新
+
+打开插件页的实验性“自定义插件索引”，在“发现”页添加 [Graph Horses 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)。核对 `TigerHour/DSH_Graph-Horses` 和提交后确认。首次安装或收到重启提示时重启对应 profile，再刷新页面。
+
+DSH 根据安装来源决定更新路径。固定 Git 提交的安装从同仓库目录的索引接收更高兼容版本提示，npm 安装从 registry 获取更新，本地归档需要手动添加新归档。切换安装来源时先做保留数据卸载。`0.3.0-rc.2` 升至 `0.3.0-rc.4` 时两份插件的数字版本相同，请按独立路径安装并核对 `engines.dsh`。完全移除时还可在“发现”中删除自己添加的索引源，其他索引和用户设置不受影响。
 
 官方依据：
 
 | 接入点 | 官方说明 | 生命周期 |
 | --- | --- | --- |
-| `dsh.bundle.patch` / profile | [插件发布与打包](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/docs/user/develop/basic/publish.zh.md) | 官方 CLI 管理依赖和 bundle 列表 |
-| `sidebar.panellist` | [侧边栏公开面板席位](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/client/ui-sidebar/README.zh.md) | 由 slots 注册清理；无宿主补丁 |
-| `main` / `layout.selectPanel` | [布局公开服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/client/ui-layout/README.zh.md) | Cordis 生命周期撤销贡献，刷新页面移除已加载浏览器模块 |
-| `pluginNavigation.openBundle` | [原生插件导航](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/client/ui-plugin-manager/README.zh.md) | 从能力选择器定位原生插件详情，MCP 仅在所属 bundle 明确时复用；只导航，不安装或启用；无额外持久资源 |
-| `webServer.register({ auth: 'required' })` | [官方 WebServer 路由鉴权](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/host/webserver/README.zh.md) | Host API 路由由插件 effect 注册并移除 |
-| `modelController.catalog()` | [官方模型目录](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/api/settings-controller/src/models.ts) | 新增精确 peer `dsh-api-settings-controller` 并注入 `modelController`。只投影选择器字段，无会话、推理、凭据存储或后台任务。历史交接仍由 `sessionController.resolveAgent` 负责。 |
-| `ToolExecution.host` | [工具目标主机契约](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/core/tools/src/contracts.ts) | `dsh-tools` 的执行结果事件仅对本地主机自动登记文件成果。远端执行仍由宿主管理，插件不会把远端相对路径解析到本地项目。结果监听随工作单或对话授权释放。 |
-| `agents.turnBoundaryOf` / `Session.readEvents` | [轮次投影](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/core/agent/src/index.ts) 与 [会话事件读取](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/core/session/src/session.ts) | 使用 `dsh-agent`、`dsh-session` 和 `dsh-session-query`。只读取当前轮次区间，观察历史时以观测游标截断。结束或卸载时释放观测、事件订阅、临时工具和本插件拥有的模型选择。 |
-| `agent.model.select()` / `agentDefaultModel.currentSelection()` | [Agent 模型选择](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/core/agent/README.zh.md)、[部署默认模型](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/core/agent-default-model/README.zh.md) | 使用精确 `dsh-agent-default-model` peer，在公开 inbox 领取事件同步选择本轮岗位路由，先于原生步骤捕获；结束或卸载只恢复本插件拥有的选择，不覆盖用户随后作出的选择；不再通过 `agent/request` 改模型 |
-| `agent/inbox/claimed` / `tools.register` / `tools.getAll` | [官方工具注册迁移](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/docs/upgrade-guide/v0.2.3-alpha.2/tool-registry-roots/guide.zh.md) | 领取输入时按本轮岗位在 Agent 范围注册工具，宿主为每步固定工具快照；准备完成后核对授权，轮次结束或插件卸载时撤销。PTC 的可调用入口由宿主管理。 |
-| React 19 / `ui-slots/client` | [客户端运行时迁移](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/docs/upgrade-guide/v0.2.3-alpha.2/react-19-client-runtime/guide.zh.md) | 主插件面板使用宿主提供的 React；岗位、工作流与侧栏插槽随 Cordis 作用域释放。独立 Wiki 页面有自己的运行时。 |
-| `sessionQuery` 只读观察 | [公开会话查询](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/session-query/session-query/README.zh.md) | 使用精确 `dsh-session-query` peer，读取当前会话事件并在 finally 释放观察句柄；不依赖已移除的 `sessionController.inspect()`，不删除或重写宿主历史 |
-| 资料管理员 `llm.stream()` | [官方 LLM 服务与 GenerateOptions](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/llm/llm/src/index.ts) | 使用已声明的 `@deepseek-ai/dsh-llm@0.3.0-rc.2` peer，显式注入 `llm`；需要模型的增量分分析、生成两次受限请求，无变化及可本地完成的撤销不调用模型；传入 AbortSignal，插件 dispose 中断队列与请求；不创建原生 Session |
+| 自定义插件索引与展示元数据 | [格式 1 和发现页](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/user/guide/plugin-market.zh.md) · [官方市场服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/boot/plugin-market/README.zh.md) | 发布时用 `@deepseek-ai/dsh-plugin-market-index@0.3.0-rc.4` 校验，运行时不依赖此实验功能。`locale/*.json`、图标和详情随包移除。索引由用户在对应 profile 添加与移除，插件无后台更新进程。 |
+| Chat 预设原生工具白名单 | [官方迁移说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/upgrade-guide/v0.3.0-rc.2/chat-tools/guide.zh.md) | 使用宿主的 `tools` 注册器，保留 `allow` 限制。临时工具随轮次、授权或插件释放。 |
+| `dsh.bundle.patch` / profile | [插件发布与打包](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/user/develop/basic/publish.zh.md) | 官方 CLI 管理依赖和 bundle 列表 |
+| `sidebar.panellist` | [侧边栏公开面板席位](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/client/ui-sidebar/README.zh.md) | 由 slots 注册清理；无宿主补丁 |
+| `main` / `layout.selectPanel` | [布局公开服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/client/ui-layout/README.zh.md) | Cordis 生命周期撤销贡献，刷新页面移除已加载浏览器模块 |
+| `pluginNavigation.openBundle` | [原生插件导航](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/client/ui-plugin-manager/README.zh.md) | 从能力选择器定位原生插件详情，MCP 仅在所属 bundle 明确时复用；只导航，不安装或启用；无额外持久资源 |
+| `webServer.register({ auth: 'required' })` | [官方 WebServer 路由鉴权](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/host/webserver/README.zh.md) | Host API 路由由插件 effect 注册并移除 |
+| `modelController.catalog()` | [官方模型目录](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/api/settings-controller/src/models.ts) | 新增精确 peer `dsh-api-settings-controller` 并注入 `modelController`。只投影选择器字段，无会话、推理、凭据存储或后台任务。历史交接仍由 `sessionController.resolveAgent` 负责。 |
+| `ToolExecution.host` | [工具目标主机契约](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/core/tools/src/contracts.ts) | `dsh-tools` 的执行结果事件仅对本地主机自动登记文件成果。远端执行仍由宿主管理，插件不会把远端相对路径解析到本地项目。结果监听随工作单或对话授权释放。 |
+| `agents.turnBoundaryOf` / `Session.readEvents` | [轮次投影](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/core/agent/src/index.ts) 与 [会话事件读取](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/core/session/src/session.ts) | 使用 `dsh-agent`、`dsh-session` 和 `dsh-session-query`。只读取当前轮次区间，观察历史时以观测游标截断。结束或卸载时释放观测、事件订阅、临时工具和本插件拥有的模型选择。 |
+| `agent.model.select()` / `agentDefaultModel.currentSelection()` | [Agent 模型选择](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/core/agent/README.zh.md)、[部署默认模型](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/core/agent-default-model/README.zh.md) | 使用精确 `dsh-agent-default-model` peer，在公开 inbox 领取事件同步选择本轮岗位路由，先于原生步骤捕获；结束或卸载只恢复本插件拥有的选择，不覆盖用户随后作出的选择；不再通过 `agent/request` 改模型 |
+| `agent/inbox/claimed` / `tools.register` / `tools.getAll` | [官方工具注册迁移](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/upgrade-guide/v0.2.3-alpha.2/tool-registry-roots/guide.zh.md) | 领取输入时按本轮岗位在 Agent 范围注册工具，宿主为每步固定工具快照；准备完成后核对授权，轮次结束或插件卸载时撤销。PTC 的可调用入口由宿主管理。 |
+| React 19 / `ui-slots/client` | [客户端运行时迁移](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/upgrade-guide/v0.2.3-alpha.2/react-19-client-runtime/guide.zh.md) | 主插件面板使用宿主提供的 React；岗位、工作流与侧栏插槽随 Cordis 作用域释放。独立 Wiki 页面有自己的运行时。 |
+| `sessionQuery` 只读观察 | [公开会话查询](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/session-query/session-query/README.zh.md) | 使用精确 `dsh-session-query` peer，读取当前会话事件并在 finally 释放观察句柄；不依赖已移除的 `sessionController.inspect()`，不删除或重写宿主历史 |
+| 资料管理员 `llm.stream()` | [官方 LLM 服务与 GenerateOptions](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/llm/llm/src/index.ts) | 使用已声明的 `@deepseek-ai/dsh-llm@0.3.0-rc.4` peer，显式注入 `llm`；需要模型的增量分分析、生成两次受限请求，无变化及可本地完成的撤销不调用模型；传入 AbortSignal，插件 dispose 中断队列与请求；不创建原生 Session |
 | 岗位 AI 智填 `llm.stream()` | 同一官方 LLM 服务及上述模型目录 | 使用当前员工草稿的模型和姓名单次生成，输入不含旧岗位、项目或知识资料；本插件 `/employee-role-draft` 接口只返回草稿，不持久化、不建立 Session 或工作单。2 并发、120 秒、4096 输出 token／64 KiB 上限；断连或前端取消传播 AbortSignal，dispose 清除计时器并中断请求，无新增数据目录 |
-| 知识上下文 `Session.append` / `surfaceOp: replace` | [官方 SurfaceIntent](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/core/session/src/types.ts)、[官方工具结果收拢](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/compaction/compaction-tool-result-pruner/src/index.ts) | 员工作用域 pre-step 只改本插件知识工具的可见 content；先记录 compaction/prune 再替换，保留原始日志与引用；新增声明 token-meter / compaction 原版 peer，计价用公开 estimate 子路径；任务结束/卸载撤销 hook，保留原生可重放历史 |
-| `agentPresets.acquireScope()` / `composeFrom` / `mount` | [公开 Agent preset registry](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/preset/agent-preset-registry/src/index.ts) | 目录查询以公开只读租约取得默认 preset 的注册目录，查询完成后释放；任务继承来源会话预设，独立任务使用默认预设，结束释放；不注册员工专属 preset |
+| 知识上下文 `Session.append` / `surfaceOp: replace` | [官方 SurfaceIntent](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/core/session/src/types.ts)、[官方工具结果收拢](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/compaction/compaction-tool-result-pruner/src/index.ts) | 员工作用域 pre-step 只改本插件知识工具的可见 content；先记录 compaction/prune 再替换，保留原始日志与引用；新增声明 token-meter / compaction 原版 peer，计价用公开 estimate 子路径；任务结束/卸载撤销 hook，保留原生可重放历史 |
+| `agentPresets.acquireScope()` / `composeFrom` / `mount` | [公开 Agent preset registry](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/preset/agent-preset-registry/src/index.ts) | 目录查询以公开只读租约取得默认 preset 的注册目录，查询完成后释放；任务继承来源会话预设，独立任务使用默认预设，结束释放；不注册员工专属 preset |
 | 原生权限与来源会话只读 | `dsh-permission-presets`、`dsh-sandbox-policy`、`dsh-user-approval`、`dsh-session-persistence` 的公开类型；详见[能力接入](../docs/architecture/native-capabilities.md) | 只读来源预设、沙箱和审批，通过公开服务写入新工作单；持久化读取句柄在 finally 关闭，不操作来源会话生命周期 |
-| 独立员工交付输入保护 `conversation.blocks.set/storeFor` | [官方会话 Client 契约](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.3.0-rc.2/packages/client/ui-conversation/src/client/contract) 中的 `ComposerBlocks` | 仅在独立员工工作单执行/交接期间保护其交付会话输入，原 Chat 与其他会话不受影响，原生 Stop 保留；确认官方交接及原生恢复成功后清除。卸载注销订阅并只清除本插件自己的 block，不覆盖其他插件的 block，不拦截或重发用户消息/附件 |
-| `workingDirectory` | [公开工作目录服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/session/working-directory/src/index.ts) | 原生任务作用域内绑定项目目录，随 Agent 释放，不改宿主进程 cwd |
-| Agent、工具、技能、Workspace | [插件服务机制](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/docs/user/develop/framework/service.zh.md) | 本插件任务、中断、订阅和定时器在 dispose 时停止 |
+| 独立员工交付输入保护 `conversation.blocks.set/storeFor` | [官方会话 Client 契约](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.3.0-rc.4/packages/client/ui-conversation/src/client/contract) 中的 `ComposerBlocks` | 仅在独立员工工作单执行/交接期间保护其交付会话输入，原 Chat 与其他会话不受影响，原生 Stop 保留；确认官方交接及原生恢复成功后清除。卸载注销订阅并只清除本插件自己的 block，不覆盖其他插件的 block，不拦截或重发用户消息/附件 |
+| `workingDirectory` | [公开工作目录服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/session/working-directory/src/index.ts) | 原生任务作用域内绑定项目目录，随 Agent 释放，不改宿主进程 cwd |
+| Agent、工具、技能、Workspace | [插件服务机制](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/user/develop/framework/service.zh.md) | 本插件任务、中断、订阅和定时器在 dispose 时停止 |
 
 对话工作流与历史顺序工作流使用同一个员工执行器。目录读取不建立 Agent 会话；任务执行继承原生工具、Skill 目录、沙箱与审批；员工只配置必备/优先 Skill 与工具使用偏好。Bash 和第三方工具以实际原生预设及服务约束为准。历史任务数据存放在同一个插件专属状态文件的可选 `workState`，旧状态无需迁移；安装/升级不会自动创建任务、修改已有人员或发起模型请求。参见[工作流详情与验收](../docs/architecture/project-delivery-review.md)及[能力边界](../docs/architecture/native-capabilities.md)。
 
@@ -35,9 +43,9 @@
 
 ### 历史轻咨询配置的执行边界
 
-当前姓名菜单使用员工完整能力；旧 API 或已保存的轻咨询配置继续禁止工具执行。DSH `0.3.0-rc.2` 通过 `tools.resolve()` 在提示装配前确定本步工具，`system-prompt/assemble` 的展示变换不再能增删可调用工具。插件使用作用域 `tools.restrict({ allow: [] })` 隐藏继承能力，并用单调 `tools.guard()` 拒绝全部执行。
+当前姓名菜单使用员工完整能力；旧 API 或已保存的轻咨询配置继续禁止工具执行。DSH `0.3.0-rc.4` 通过 `tools.resolve()` 在提示装配前确定本步工具，`system-prompt/assemble` 的展示变换不再能增删可调用工具。插件使用作用域 `tools.restrict({ allow: [] })` 隐藏继承能力，并用单调 `tools.guard()` 拒绝全部执行。
 
-PTC 的 `run_code` 属于宿主执行器提供的传输声明，不是可由能力 restriction 隐藏的注册工具。因此咨询时它仍可能出现在请求与原生请求头中；旧调用和新生成的调用均在执行前拒绝。插件不替换未知 preset 或自定义执行器，也不承诺 PTC 咨询的声明数量为零。解除咨询限制与守卫后继续使用原执行器及原会话历史。官方依据：[工具解析与守卫](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/core/tools/README.zh.md)、[PTC 执行器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/core/tool-registry-ptc/README.zh.md)。
+PTC 的 `run_code` 属于宿主执行器提供的传输声明，不是可由能力 restriction 隐藏的注册工具。因此咨询时它仍可能出现在请求与原生请求头中；旧调用和新生成的调用均在执行前拒绝。插件不替换未知 preset 或自定义执行器，也不承诺 PTC 咨询的声明数量为零。解除咨询限制与守卫后继续使用原执行器及原会话历史。官方依据：[工具解析与守卫](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/core/tools/README.zh.md)、[PTC 执行器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/core/tool-registry-ptc/README.zh.md)。
 
 <a id="deepseek-messages"></a>
 
@@ -51,7 +59,7 @@ PTC 的 `run_code` 属于宿主执行器提供的传输声明，不是可由能�
 
 The official DeepSeek Messages adapter defaults to `https://api.deepseek.com/anthropic` and appends `/v1/messages`. Model discovery uses a different path, so a populated model list does not validate the inference URL. Check explicit `baseURL` overrides when upgrading old settings. Preserve unrelated configuration and credentials, back up before changing the field, and restart the intended profile. A generic `transport failed` message needs its underlying cause; it does not establish a key, balance, or plugin-version failure.
 
-Official reference: [DeepSeek Messages adapter](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/llm/llm-deepseek/README.zh.md).
+Official reference: [DeepSeek Messages adapter](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/llm/llm-deepseek/README.zh.md).
 
 ## 安装与保留数据卸载
 
@@ -113,7 +121,7 @@ DSH_INSTALLATION_MANIFEST=/official/install/node_modules/@deepseek-ai/dsh/packag
 
 ## Desktop 官方接入 / Official Desktop integration
 
-官方依据：[Desktop 运行时与自带命令](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/apps/desktop/README.zh.md#bundled-command-runtime)、[鉴权请求代理](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/apps/desktop/src/web-document.ts)。桌面端使用相同 Web 插件 bundle，`desktop` profile 由 Electron 所有；必须通过该安装自带的命令管理。App 必须与插件声明的 `0.3.0-rc.2` 一致；旧 `0.2.1-rc.3` App 应保留对应旧包。Web 验收不能替代 Desktop 实机验收，本次平台范围见[归档记录](verification-0.3.0.md)。
+官方依据：[Desktop 运行时与自带命令](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/apps/desktop/README.zh.md#bundled-command-runtime)、[鉴权请求代理](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/apps/desktop/src/web-document.ts)。桌面端使用相同 Web 插件 bundle，`desktop` profile 由 Electron 所有；必须通过该安装自带的命令管理。App 必须与插件声明的 `0.3.0-rc.4` 一致；旧 `0.2.1-rc.3` App 应保留对应旧包。Web 验收不能替代 Desktop 实机验收，本次平台范围见[归档记录](verification-0.3.0-dsh-rc.4.md)。
 
 Desktop shares the Web plugin bundle, with its own Electron-owned `desktop` profile. Its authenticated proxy strips `Origin`, cookies and Fetch Metadata before attaching a host-issued cookie. The official WebServer authenticates each request before dispatching it to the plugin. The handler validates Host, any supplied Origin and Fetch Metadata. Origin-less writes additionally require `X-DSH-Graph-Horses: 1`; cross-origin browser pages cannot attach this header without a CORS preflight, which this API does not grant. The header never replaces native authentication.
 
@@ -138,9 +146,9 @@ Fresh installs include one engineering workflow and source-backed professional g
 
 ## 版本同步规则 / Version alignment
 
-插件版本仅取已验收DSH的主、次、补丁号，不带rc/alpha后缀。当前版本为插件`0.3.0`、宿主及runtime peer精确`0.3.0-rc.2`。构建/打包校验这些对应关系及根版本元数据；发布验收绑定[本次归档记录](verification-0.3.0.md)。历史插件`0.2.1`仍对应`0.2.1-rc.3`，其旧归档及证据保持原样。同core修订以不可变构建标签、SHA及不同安装源区分；见[ADR-003](../docs/decisions/003-host-aligned-versioning.md)。
+插件版本仅取已验收DSH的主、次、补丁号，不带rc/alpha后缀。当前版本为插件`0.3.0`、宿主及runtime peer精确`0.3.0-rc.4`。构建/打包校验这些对应关系及根版本元数据；发布验收绑定[本次归档记录](verification-0.3.0-dsh-rc.4.md)。历史插件`0.2.1`仍对应`0.2.1-rc.3`，其旧归档及证据保持原样。同core修订以不可变构建标签、SHA及不同安装源区分；见[ADR-003](../docs/decisions/003-host-aligned-versioning.md)。
 
-The current migration targets plugin 0.3.0 with exactly DSH 0.3.0-rc.2 and Node ^24.22.3 || >=26.13.1. The plugin uses only the host's major.minor.patch; full host compatibility declarations remain exact. Install the matching new archive explicitly. Version checks do not replace acceptance bound to its hash; historical 0.2.1 archives remain tied to DSH 0.2.1-rc.3.
+The current migration targets plugin 0.3.0 with exactly DSH 0.3.0-rc.4 and Node ^24.22.3 || >=26.13.1. The plugin uses only the host's major.minor.patch; full host compatibility declarations remain exact. Install the matching new archive explicitly. Version checks do not replace acceptance bound to its hash; historical 0.2.1 archives remain tied to DSH 0.2.1-rc.3.
 
 ## 从归档复现构建
 

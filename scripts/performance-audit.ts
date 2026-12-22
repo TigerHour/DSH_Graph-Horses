@@ -39,11 +39,29 @@ try {
     const store = await WorkforceStore.open(file);
     const projectOnlyReads = await measure(30, () => { assert.equal(store.listProjects().length, 1); });
     const snapshots = await measure(30, () => { assert.equal(store.snapshot().employees.length, count); });
+    const expected = JSON.stringify(store.snapshot());
+    assert.equal(store.snapshotJson(), expected);
+    const freshJson = await measure(30, () => { JSON.stringify(store.snapshot()); });
+    const repeatedJson = await measure(30, () => { store.snapshotJson(); });
     const writes = await measure(12, () => store.saveProject({ id: 'perf-project', name: 'measurement update', rootPath: temp }));
     const bytes = (await readFile(file)).byteLength;
-    states.push({ employees: count, stateBytes: bytes, snapshot: snapshots, projectOnlyRead: projectOnlyReads, durableMutation: writes });
+    states.push({ employees: count, stateBytes: bytes, snapshot: snapshots, freshJson, repeatedJson, jsonBytes: Buffer.byteLength(expected), projectOnlyRead: projectOnlyReads, durableMutation: writes });
   }
   report.state = states;
+  const overview = ['Orchid', 'Glacier', 'River'].map((topic, index): ContextDocument => ({
+    layer: 'C', library: 'team', id: 'doc' + index, version: 1, title: topic,
+    content: `index for ${index} ${topic} ${'data '.repeat(5)}`,
+  }));
+  const packetIds = new Set<string>();
+  let turn = 0;
+  const overviewTiming = await measure(600, () => {
+    const query = overview[turn++ % overview.length]!.title;
+    const packet = createContextPacket(overview, { query, maxTokens: 2000 });
+    assert.equal(packet.truncated, false);
+    packetIds.add(packet.packetId);
+  });
+  assert.equal(packetIds.size, 1);
+  report.overview = { topics: overview.length, distinctPacketIds: packetIds.size, ...overviewTiming };
   const retrieval = [];
   for (const count of [10, 100, 1000]) {
     const documents: ContextDocument[] = Array.from({ length: count }, (_, index) => ({ id: `evidence-${index}`, version: 1, library: 'team', layer: 'B', title: `Contract ${index}`,

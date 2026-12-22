@@ -4,3 +4,11 @@
 # Preserve the checked digests of corresponding upstream source on Windows.
 third_party/llm-wiki/upstream/** text eol=lf
 third_party/llm-wiki/LICENSE text eol=lf
+
+# Keep the installed marketplace assets and public checksum byte-identical on Windows.
+icon.svg text eol=lf
+locale/*.json text eol=lf
+docs/DETAIL*.md text eol=lf
+market/** text eol=lf
+*.tgz binary
+*.tgz.sha256 text eol=lf

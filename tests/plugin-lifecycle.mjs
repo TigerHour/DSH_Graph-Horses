@@ -143,6 +143,7 @@ async function start(installed) {
     }
     const response=await fetch(installed?`${base}/digital-workers/api/state`:base,{headers:{Cookie:cookie},signal:AbortSignal.timeout(5000)}).catch(()=>null);
     if(response?.ok && (response.headers.get('content-type')||'').includes(installed?'application/json':'text/html')){
+      if (installed) assert.equal(response.headers.get('cache-control'), 'no-store', 'state responses stay private at the HTTP boundary');
       if (installed) assert.equal((await fetch(`${base}/digital-workers/api/state`)).status,401,'workforce API must require native browser authentication');
       assert.equal(await readFile(resolve(profile,'package.json'),'utf8'),manifest,'launcher rewrote installation state');
       assert.equal(await readFile(resolve(profile,'cordis.patch.yml'),'utf8'),patch,'launcher rewrote profile configuration');
@@ -234,6 +235,13 @@ try {
   assert.notEqual(await realpath(packagePath),await realpath(root),'must install the archive, not link the checkout');
   const installed=JSON.parse(await readFile(resolve(packagePath,'package.json'),'utf8'));
   assert.equal(installed.version,pkg.version);
+  assert.equal(installed.engines.dsh,pkg.engines.dsh);
+  for(const lang of ['zh','en']) {
+    const {meta}=JSON.parse(await readFile(resolve(packagePath,'locale',lang+'.json'),'utf8'));
+    assert.ok(meta.title && meta.description && (await readFile(resolve(packagePath,meta.detail),'utf8')).includes(pkg.engines.dsh));
+  }
+  assert.match(await readFile(resolve(packagePath,installed.icon),'utf8'),/<svg/);
+  report.checks.push('both market locales, detail pages, icon and the exact host version are present on the installed profile');
   for (const [packed, source] of [['tsconfig.json', 'tsconfig.json'], ['build-support/dependencies.lock.json', 'package-lock.json']]) {
     assert.deepEqual(JSON.parse(await readFile(resolve(packagePath, packed), 'utf8')), JSON.parse(await readFile(resolve(root, source), 'utf8')),
       `packaged ${packed} must match the inputs used to build the plugin`);

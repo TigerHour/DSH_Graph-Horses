@@ -100,8 +100,24 @@ test('isolated preview creates candidate Wiki, valid simulated history and is by
   assert.deepEqual(calls, []); assert.deepEqual(errors, []);
 });
 
-test('optional full private clone preserves every original record and knowledge file', { skip: !process.env.WORKFORCE_PREVIEW_TEST_STATE }, async t => {
-  const sourcePath = resolve(process.env.WORKFORCE_PREVIEW_TEST_STATE!), projectId = process.env.WORKFORCE_PREVIEW_TEST_PROJECT!, sessionId = process.env.WORKFORCE_PREVIEW_TEST_SESSION!;
+async function cloneSource(t: { after(fn: () => Promise<void>): void }) {
+  if (process.env.WORKFORCE_PREVIEW_TEST_STATE) return {
+    sourcePath: resolve(process.env.WORKFORCE_PREVIEW_TEST_STATE),
+    projectId: process.env.WORKFORCE_PREVIEW_TEST_PROJECT!, sessionId: process.env.WORKFORCE_PREVIEW_TEST_SESSION!,
+  };
+  // Exercise the full copy/restart path in CI without needing any private records.
+  const { path, projectId, store, directory } = await fixture(t);
+  await writeFile(join(directory, 'decision.md'), 'Keep the original records.');
+  await store.saveMemory({ projectId, scope: 'project', title: 'Existing decision', content: 'Keep the original records.',
+    source: { kind: 'project-file', path: 'decision.md' } });
+  const repo = new KnowledgeRepository(join(directory, 'knowledge', basename(path)));
+  await repo.ingest({ kind: 'template', teamId: 'original-team' },
+    { id: 'original-source', title: 'Original document', content: 'Existing source text', provenance: 'fixture', verified: true });
+  return { sourcePath: path, projectId, sessionId: 'session-isolated-clone' };
+}
+
+test('full clone preserves every original record and knowledge file through restart', async t => {
+  const { sourcePath, projectId, sessionId } = await cloneSource(t);
   assert.ok(projectId && sessionId);
   const directory = await mkdtemp(join(tmpdir(), 'workforce-preview-full-clone-')); t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, basename(sourcePath)), sourceKnowledge = resolve(dirname(sourcePath), 'knowledge', basename(sourcePath));
@@ -152,5 +168,5 @@ test('optional full private clone preserves every original record and knowledge 
   const afterRestartFiles = await tree(knowledgeRoot);
   for (const [file, hash] of Object.entries(originalFiles)) assert.equal(afterRestartFiles[file], hash, 'Restart changed an original knowledge file');
   assert.deepEqual(await readFile(sourcePath), originalBytes);
-  console.log(JSON.stringify({ fullPrivateClone: true, originalRevision: before.revision, originalKnowledgeFiles: Object.keys(originalFiles).length, originalRecordsPreserved: true, originalFileHashesPreserved: true, explicitProjectMemoryReferences: plan.projectMemoryInputs.length, manualConcepts: 29, manualRelations: 25, restartReady: true, byteIdempotent: true, modelCalls: 0 }));
+  console.log(JSON.stringify({ cloneSource: process.env.WORKFORCE_PREVIEW_TEST_STATE ? 'provided' : 'synthetic', originalRevision: before.revision, originalKnowledgeFiles: Object.keys(originalFiles).length, originalRecordsPreserved: true, originalFileHashesPreserved: true, explicitProjectMemoryReferences: plan.projectMemoryInputs.length, manualConcepts: 29, manualRelations: 25, restartReady: true, byteIdempotent: true, modelCalls: 0 }));
 });

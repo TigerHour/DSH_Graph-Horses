@@ -157,7 +157,7 @@ export function CapabilitySelector({ client, projectId, modules, onChange }: { c
           <li>{t("重载配置或重启 DSH，验证连接后返回这里刷新并选择。")}</li>
         </ol>
         <table><thead><tr><th>{t("类型")}</th><th>{t("连接配置")}</th></tr></thead><tbody><tr><td>{t("本地程序")}</td><td><code>stdio</code>{t("、启动命令、参数及环境变量")}</td></tr><tr><td>{t("远程服务")}</td><td><code>streamable-http</code>{t("、服务 URL 及认证请求头")}</td></tr></tbody></table>
-        <p><a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/docs/user/guide/mcp-memory.zh.md" target="_blank" rel="noreferrer">{t("查看 DSH 官方配置示例")}</a></p>
+        <p><a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/user/guide/mcp-memory.zh.md" target="_blank" rel="noreferrer">{t("查看 DSH 官方配置示例")}</a></p>
         <button type="button" className="wf-button" onClick={() => setShowMcpGuide(false)}>{t("返回 MCP 列表")}</button>
       </section> : <>
       <div className="wf-capability-picker-search"><input ref={search} type="search" aria-label={t("搜索已安装能力")} placeholder={picker === 'plugins' ? t("搜索 DSH 已装插件") : picker === 'mcps' ? t("搜索 DSH 已装 MCP") : t("搜索 DSH 已有 Skill")} value={query} onChange={event => setQuery(event.target.value)} />

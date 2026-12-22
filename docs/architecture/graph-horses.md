@@ -41,7 +41,7 @@ flowchart LR
 
 `model.mode: "inherit"` 表示跟随 DSH 当前默认模型。界面通过官方 `modelController.catalog().default` 显示默认选中项，执行时从该公开接口读取 provider、model 和可选 reasoningEffort。手选模型保存为 `override`，其配置不被 DSH 默认值覆盖。运行不继承来源会话或项目模型；默认模型不可用时明确失败，不选择目录中的任意首项。既有记录无需批量改写。
 
-DSH `0.3.0-rc.2` 将模型目录放在 [Model Controller](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/api/settings-controller/src/models.ts)。插件声明 `@deepseek-ai/dsh-api-settings-controller` peer 并注入 `modelController`。读取只返回选择模型需要的字段，不包含凭据，不创建会话或发起推理。
+DSH `0.3.0-rc.4` 将模型目录放在 [Model Controller](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/api/settings-controller/src/models.ts)。插件声明 `@deepseek-ai/dsh-api-settings-controller` peer 并注入 `modelController`。读取只返回选择模型需要的字段，不包含凭据，不创建会话或发起推理。
 
 ## 选择 JSON 的理由
 
@@ -92,6 +92,14 @@ DSH `0.3.0-rc.2` 将模型目录放在 [Model Controller](https://github.com/dee
 6. `requestId` 及内容指纹持久化为回执。同一次请求因响应丢失重试，即使页面 revision 已过期也返回原结果，不重复写入；更换内容必须使用新请求 ID。
 
 预览显示对象名称、各类依赖数量和提示。校验失败或版本冲突均不留下部分配置。模板导入保留历史字段，之后实例化按原生 DSH 策略执行；岗位工具偏好不授予额外权限。
+
+## 运行时与缓存边界
+
+- `src/harness/runtime.ts` 负责生命周期与对话接入。`run-graph.ts` 管理任务父子关系，`run-accounting.ts` 汇总宿主报告的用量和预算，`run-artifacts.ts` 处理本地项目路径及有界文件快照。
+- `src/domain/delegation-policy.ts` 在一次同步计算中索引员工、团队与可用成员，同时检查任务开始时和当前的权限。执行委派时重新检查，不跨轮次缓存授权。工作流成员还须处于允许的下级链中。
+- `src/knowledge/context.ts` 对能完整装入预算的 C 层知识概览按库、文档 ID 和版本排序。请求只用于超预算时的相关性选择。每轮重新取授权材料，按完整 JSON 包络计算字节上界。公开的 DSH 原生会话保留未变化的内容，资料改变或被原生压缩后重新注入。
+- `GET /digital-workers/api/state` 先走宿主鉴权、来源检查和项目同步。每个存储实例只保留当前数据的一份 JSON 字符串，超过 2 MiB 不保留。事务提交、重放、重载或卸载时清空，响应仍为 `Cache-Control: no-store`。业务代码获取的可变快照始终独立。
+- `npm run test:performance` 可在隔离数据上对比重复状态读取与重新克隆、序列化的成本，并记录知识概览的唯一标识数。真实模型命中率仍以服务商返回的缓存用量为准。
 
 ## HTTP 接口
 

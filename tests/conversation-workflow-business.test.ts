@@ -44,7 +44,7 @@ class ScriptedAdapter extends LlmAdapter {
   }
 }
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
-async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: ConstructorParameters<typeof ScriptedAdapter>[0], config: Partial<RuntimeConfig> = {}, knowledge?: KnowledgeRuntime) {
+async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: ConstructorParameters<typeof ScriptedAdapter>[0], config: Partial<RuntimeConfig> = {}, knowledge?: KnowledgeRuntime, allow?: string[]) {
   const root = await mkdtemp(join(tmpdir(), 'native-workflow-business-'));
   await writeFile(join(root, 'README.md'), '# Real project material');
   const store = await WorkforceStore.open(join(root, 'state.json'));
@@ -70,7 +70,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
   const ctx = new Context();
   await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
   await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
+  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry, { allow }); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
   await ctx.plugin(FileSystem); await ctx.plugin(WorkingDirectory); await ctx.plugin(FileTools);
   const adapter = new ScriptedAdapter(scripts); ctx.llm.registerAdapter(['fixture'], adapter);
   ctx.systemPrompt.section({ name: 'native-identity', order: 0, text: 'NATIVE_COMPLETE_SYSTEM', complete: true });
@@ -189,6 +189,21 @@ test('a workflow with its team knowledge disabled still runs with planning tools
   assert.ok(!names.includes('worker_memory_search') && !names.includes('worker_memory_write'));
 });
 
+test('the DSH Chat preset allow list remains authoritative during a workflow turn', async t => {
+  const allow = ['web_search', 'web_fetch'];
+  const f = await fixture(t, [request => {
+    assert.ok((request.tools ?? []).every(tool => allow.includes(tool.name)));
+    assert.ok(f.ctx.tools.getAll(f.native).every(tool => allow.includes(tool.name)));
+    for (const name of ['worker_delegate', 'worker_deliver', 'worker_memory_search', 'skill', 'read']) {
+      assert.equal(f.ctx.tools.get(name, f.native), undefined, name);
+    }
+    return text('answered without a project tool');
+  }], {}, undefined, allow);
+  await f.send('Explain this step');
+  assert.equal(f.rootRun().output, 'answered without a project tool', f.rootRun().error);
+  assert.deepEqual(f.errors, []);
+});
+
 test('ordinary native turns load the owner model, step, skill and C knowledge while retaining one native conversation', async t => {
   let prepared = 0;
   const knowledge: KnowledgeRuntime = {
@@ -220,6 +235,36 @@ test('ordinary native turns load the owner model, step, skill and C knowledge wh
   const start = f.native.session.snapshotEvents().findLast(event => event.type === 'turn/start')!;
   await assert.rejects(f.runtime.openConversationTurn(f.native, `${nativeId}:${start.seq}`, 'replayed turn', f.view()), /已经结束/);
   assert.equal(f.store.snapshot().runs.length, 2);
+});
+
+test('a complete C overview retains the native prefix across different questions and retires changed evidence', async t => {
+  let version = 1;
+  const knowledge: KnowledgeRuntime = {
+    spacesForEmployee: () => [{ kind: 'project', projectId: 'fixture', teamId: 'team' }],
+    prepareFor: async () => {}, overviewFor: async () => '',
+    overviewDocumentsFor: async () => ['Orchid', 'Glacier'].map(id => ({
+      layer: 'C', library: 'team', id, title: id, version, content: `${id}_EVIDENCE_v${version}`,
+    })),
+    readFor: async () => ({ id: 'unused', version, content: '' }), searchFor: async () => [], ingestFor: async () => undefined,
+  };
+  const f = await fixture(t, [() => text('first'), () => text('second'), () => text('updated')], {}, knowledge);
+  const evidence = () => f.native.session.snapshotEvents().filter(event => event.type === 'user/message'
+    && event.data.source.kind === 'composable-workforce-task-context' && event.data.content.length);
+  await f.send('Orchid');
+  assert.equal(f.rootRun().status, 'awaiting-review', f.rootRun().error);
+  const first = evidence();
+  assert.equal(first.length, 1);
+  await f.send('Glacier');
+  assert.equal(f.rootRun().output, 'second', f.rootRun().error);
+  assert.equal(evidence().length, 1, 'a query-only change must not append another copy of the same evidence');
+  assert.equal(evidence()[0]!.seq, first[0]!.seq);
+  assert.equal(f.native.session.snapshotEvents().filter(event => event.type === 'compaction/prune').length, 0);
+  version++;
+  await f.send('Glacier');
+  assert.equal(f.rootRun().output, 'updated', f.rootRun().error);
+  assert.equal(evidence().length, 2);
+  assert.match(JSON.stringify(f.adapter.requests[2]), /Orchid_EVIDENCE_v2/);
+  assert.doesNotMatch(JSON.stringify(f.adapter.requests[2]), /Orchid_EVIDENCE_v1/);
 });
 
 test('planning saves real WorkService draft tasks and delivery saves reviewable content without automatic execution', async t => {

@@ -106,8 +106,12 @@ export function resolveTemporaryEmployeeModel(state: WorkforceState, input: Admi
 }
 
 function json(res: ServerResponse, code: number, value: unknown): void {
+  sendJson(res, code, JSON.stringify(value));
+}
+
+function sendJson(res: ServerResponse, code: number, body: string): void {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-  res.end(JSON.stringify(value));
+  res.end(body);
 }
 
 /** Runs after the official WebServer admits the request. Desktop's proxy strips Origin.
@@ -282,6 +286,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
       () => knowledge.dispose(), () => wiki.dispose()]) {
       try { await stop(); } catch (error) { failures.push(error); }
     }
+    store.clearSnapshotJson();
     if (failures.length) throw new AggregateError(failures, '数字员工插件清理失败');
   }, 'digital-workers.runtime');
 
@@ -472,7 +477,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
           'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" });
         res.end(html); return;
       }
-      if (req.method === 'GET' && route === '/state') { await syncProjects(); json(res, 200, store.snapshot()); return; }
+      if (req.method === 'GET' && route === '/state') { await syncProjects(); sendJson(res, 200, store.snapshotJson()); return; }
       if (req.method === 'GET' && route === '/models') { json(res, 200, await listEmployeeModels(ctx)); return; }
       if (req.method === 'POST' && route === '/employee-role-draft') {
         const controller = new AbortController();

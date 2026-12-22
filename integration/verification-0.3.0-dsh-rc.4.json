@@ -1,0 +1,315 @@
+{
+  "schemaVersion": 2,
+  "date": "2026-12-22",
+  "plugin": {
+    "name": "dsh-plugin-composable-workforce",
+    "version": "0.3.0",
+    "buildTag": "v0.3.0-dsh-rc.4",
+    "archive": {
+      "file": "dsh-plugin-composable-workforce-0.3.0.tgz",
+      "bytes": 1347831,
+      "files": 419,
+      "sha256": "09f9d0f0864d458d4dd87908f84edd7fe749516bdd58e3c8b755f1a6c92b58f5",
+      "integrity": "sha512-xeHBXZML4ZjTbcEyji4jt752TB8Sd3bnCmobW23YERdO/kaCj4o0KWg4QGNhBzsQx7rIGwjQAzomaObKzOTVmw==",
+      "pinnedWikiSourceFiles": 9,
+      "bundledDependenciesWithVerifiedNotices": 14,
+      "sourceDependenciesWithVerifiedNotices": 14
+    },
+    "engines": {
+      "node": "^24.22.3 || >=26.13.1",
+      "dsh": "0.3.0-rc.4"
+    }
+  },
+  "host": {
+    "name": "@deepseek-ai/dsh",
+    "version": "0.3.0-rc.4",
+    "upstreamTag": "dsh-v0.3.0-rc.4",
+    "upstreamCommit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+    "npmIntegrity": "sha512-oFCpk2UMNSwwVECCq7HIbOD7zwg7z9CXkaDKXhUd00AdsE7fG6WFd4P32AN+qmO+uwvloK5QqHMReu1823p37Q==",
+    "distribution": "official npm CLI/Web",
+    "platform": "win32",
+    "arch": "x64",
+    "node": "24.22.3",
+    "npm": "11.19.0",
+    "pnpm": "11.24.0",
+    "publicInterfaces": {
+      "@deepseek-ai/dsh-client-connection": [
+        "connection"
+      ],
+      "@deepseek-ai/dsh-client-locale": [
+        "locale",
+        "bind",
+        "register",
+        "subscribe"
+      ],
+      "@deepseek-ai/dsh-client-ui-sidebar": [
+        "sidebar.panellist"
+      ],
+      "@deepseek-ai/dsh-client-ui-layout": [
+        "main",
+        "selectPanel",
+        "beginNavigation",
+        "panelInfo"
+      ],
+      "@deepseek-ai/dsh-client-ui-conversation": [
+        "conversation.input.left",
+        "conversation.session.header.utilities",
+        "uiConversation",
+        "userText",
+        "blocks",
+        "storeFor",
+        "attachmentIds"
+      ],
+      "@deepseek-ai/dsh-client-ui-input-trigger": [
+        "inputTriggers",
+        "registerSource"
+      ],
+      "@deepseek-ai/dsh-client-ui-workspace": [
+        "uiWorkspace",
+        "openSession"
+      ],
+      "@deepseek-ai/dsh-api-session-controller": [
+        "sessions",
+        "scope",
+        "byId",
+        "retainedBy"
+      ],
+      "@deepseek-ai/dsh-api-workspace-controller": [
+        "workspaces",
+        "workspaceId"
+      ],
+      "@deepseek-ai/dsh-client-ui-renderer": [
+        "uiRenderer"
+      ],
+      "@deepseek-ai/dsh-client-ui-plugin-manager": [
+        "pluginNavigation",
+        "openBundle"
+      ]
+    }
+  },
+  "runtimePeers": {
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "1.2.1",
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-agent-default-model": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-settings-controller": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-workspace-controller": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-input-trigger": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-layout": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-workspace": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-compaction": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-permission-presets": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-plugin-manager": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-sandbox": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-sandbox-policy": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-persistence": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-query": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-skill": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-token-meter": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-ask-user": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-fs": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-fs-search": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-present": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-todo": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-web": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-user-approval": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-workspace": "0.3.0-rc.4"
+  },
+  "checks": {
+    "typecheck": true,
+    "build": true,
+    "lifecycle": true,
+    "upgrade": true,
+    "hostUnchanged": true,
+    "uiEmployee": true,
+    "uiWorkflow": true,
+    "reproducible": true,
+    "nativeConsultation": true,
+    "npmDryRun": true,
+    "npmLoopback": true,
+    "gitPayload": true,
+    "tests": {
+      "total": 911,
+      "passed": 911,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0
+    },
+    "dependencyAdvisories": {
+      "main": 0,
+      "wiki": 0
+    },
+    "lifecycleChecks": [
+      "both market locales, detail pages, icon and the exact host version are present on the installed profile",
+      "archive includes the matching TypeScript configuration and complete build dependency lock",
+      "exact archive includes GPL license, corresponding pinned source and dependency lock; packaged shared engine projects only semantic concepts/entities and evidenced directed relations, preserves all reading pages and legacy articles, computes communities without page-link noise, and stops without a residual process",
+      "PDF/DOCX parser dependencies declared by the archive resolve at the exact declared versions inside the isolated profile, without developer-checkout or host dependency links",
+      "fresh actual archive supplies six complete software roles, team and one non-demo software workflow with inputs/outputs/acceptance/rework; no fabricated employees, memory or task executions; boundary documents are packaged",
+      "archive serves the single self-contained Wiki page through authenticated official host routing with network-denying CSP",
+      "official Model Controller catalog is readable through authenticated plugin API with allowlisted selector fields and creates no employee run",
+      "six software-role presets resolve all required and preferred skills through the official model-invocable registry; QA includes code-review and the packaged task-owned worktree cleanup resource is present",
+      "public default preset lease exposes native file/Shell and extension tools plus model-invocable skills; Agent-specific Web grants are absent from the cold preset through allowlisted capability DTO; employee selections are preferences rather than a second ACL; no model call or task is created",
+      "project brief, task and two manual deliverable revisions persist through authenticated API; idempotent command retry is read-only; stale review is rejected; current version and task review permit project completion without model execution",
+      "default-on librarian switch persists via authenticated official host route; project override leaves template, employees and memories unchanged and survives reinstall",
+      "tarball installed through DSH; isolated employee, memory, project workflow and failed attempt created without an external model request",
+      "uninstall removes bundle and API; restart does not reinstall; profile config and employee data unchanged; native host serves normally",
+      "team librarian archives detached team/member knowledge, creates no extra employee/session, retains knowledge byte-for-byte through ordinary removal and reinstall",
+      "reinstall restores identical templates, employee IDs, required/preferred Skill routing, tool preferences, preserved legacy fields, memory, workflow snapshot and failed attempt, project brief, work tasks, deliverable versions and review history; no duplicate instances or replayed task",
+      "packaged purge command uses official CLI remove, clears dedicated state/config, preserves user deliverables and shared credentials; native host restarts",
+      "official npm installation and dependencies have identical program-file hash before and after install/remove/reinstall/purge"
+    ],
+    "upgradeReport": {
+      "archiveSha256": "09f9d0f0864d458d4dd87908f84edd7fe749516bdd58e3c8b755f1a6c92b58f5",
+      "previousArchiveSha256": "ee6b4279787534821aa1ba9b08ecc58aba5bc5e35b73e5600574c69a24034dbc",
+      "previousEntry": "9b0ee9c00d67f15c03da4d90175b487bd3ceef0f2209179e671be1900e8954b0",
+      "currentEntry": "ffe19c0be056e860faca3e95001eb233de864468ef8457dc647f8e8af36f4727",
+      "from": {
+        "plugin": "0.3.0",
+        "dsh": "0.3.0-rc.2"
+      },
+      "to": {
+        "plugin": "0.3.0",
+        "dsh": "0.3.0-rc.4"
+      },
+      "checks": [
+        "official same-version upgrade replaces the rc.2 build with the verified current entry without rewriting user state",
+        "custom role, object identities, task history and bundle configuration survive new-host startup",
+        "native session-list RPC remains functional after upgrade"
+      ]
+    },
+    "programFiles": {
+      "before": {
+        "sha256": "1e878690eb1d5d52d206c534032060cda6fbfa04bb7b965be1a61d0207ca6cec",
+        "files": 43394
+      },
+      "after": {
+        "sha256": "1e878690eb1d5d52d206c534032060cda6fbfa04bb7b965be1a61d0207ca6cec",
+        "files": 43394
+      }
+    },
+    "apiPerformance": {
+      "scope": "Authenticated loopback state API; no model calls; populated lifecycle fixture",
+      "stateBytes": 96619,
+      "sequential": {
+        "samples": 30,
+        "p50Ms": 5.080899999971734,
+        "p95Ms": 7.622999999992317,
+        "maxMs": 8.28859999999986
+      },
+      "concurrent": {
+        "concurrency": 8,
+        "samples": 80,
+        "p50Ms": 26.909599999984493,
+        "p95Ms": 33.38719999999739,
+        "maxMs": 35.918900000018766,
+        "requestsPerSecond": 248.41009774627958
+      }
+    },
+    "wiki": {
+      "engine": {
+        "name": "llm_wiki",
+        "version": "0.6.13",
+        "revision": "e08cfce65aad8b76b13546a081c1a8d4422b70c3"
+      },
+      "graphKind": "semantic",
+      "pages": 5,
+      "nodes": 2,
+      "links": 1,
+      "semanticRelations": 1,
+      "pageCountIndependent": true,
+      "disconnectedSemanticGroupsPreserved": {
+        "nodes": 4,
+        "relations": 2,
+        "syntheticBridges": 0
+      },
+      "isolatedConceptsUnlinked": true,
+      "multipleDirectedPredicatesPreserved": true,
+      "legacyArticlesReadable": true,
+      "engineSha256": "eec3a10e795bf188edd24665e5e0838f0e84e808824712227c1e9bb7b3980cb6",
+      "webSha256": "7a497cd65e8dcfddc63d40ded2b030f6423c850ea244fd89838664f2a9483ba4"
+    },
+    "browser": {
+      "employee": {
+        "checks": 9,
+        "offlineModelCalls": 12
+      },
+      "workflow": {
+        "checks": 32,
+        "offlineModelCalls": 16
+      },
+      "wikiToolbar": 8,
+      "externalModelCalls": 0,
+      "pageErrors": []
+    },
+    "wikiNetwork": [
+      "sigma",
+      "fallback"
+    ]
+  },
+  "market": {
+    "commit": "b1b4e2b1fe54d75160fa9ae866bb33c60d34abf7",
+    "publishTimestamp": 1797904128,
+    "tag": "bundle-v0.3.0-dsh-rc.4",
+    "url": "https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json",
+    "gitInstalledFiles": 419,
+    "gitDifferingFiles": 0,
+    "npmTestRegistryRequests": 1,
+    "npmTestInstalledFiles": 419,
+    "direct-git": {
+      "target": {
+        "spec": "git+https://github.com/TigerHour/DSH_Graph-Horses.git#b1b4e2b1fe54d75160fa9ae866bb33c60d34abf7"
+      },
+      "update": "git",
+      "checks": [
+        "official market recommends the expected compatible bundle and exact install target",
+        "the Discover detail page matches the document in the pinned commit",
+        "the installed bundle exposes its localized detail document",
+        "installation, restart, exact artifact digests, private state API and native update method",
+        "local future-version simulation detects a higher compatible Git build and skips incompatible builds",
+        "official removal, restart, unmounted API and independent index removal"
+      ]
+    }
+  },
+  "scope": {
+    "desktop": "not tested",
+    "liveProvider": "not used",
+    "profile": "isolated temporary Web profiles",
+    "cloneFixture": "synthetic",
+    "cacheEvidence": "native snapshot identity and synthetic timings, no provider cache-hit claim"
+  },
+  "evidenceSha256": {
+    "wiki-component/report.json": "79094e8f50d7c11f5871ee6922b1acd07a9800bcde1e9b263418582e8f774281",
+    "audit.json": "d3b1b56d3fbabb43c1b072ef8f0c3d441545e19aee3864d1d47c84cc39e194ca",
+    "lifecycle/report.json": "1f6de379b1b9728eff8e61f09793d46748f9ee1afd1c01468dd72fd226cb3973",
+    "employee/report.json": "9c0b22591f034c7223fde921dc2f3aedf2eb1f1df23937330197164b447fd681",
+    "workflow/report.json": "2244071759507e716de584b0d2fce3dd891fb1912325d633193099644e192e46",
+    "wiki-toolbar/report.json": "37727348204fb7f7add45c582b1da0d06a0a219c4aab2dfa0fce3b3f360c8eba",
+    "upgrade.json": "b9352ece4e66f6ed96934bd5378036807c0ee95332f481b9146fba823e8c3379",
+    "git-check.json": "8e3a64a56129899a9c2883f99d9f178482dfcbe1d223b26a8d5cebe5ccdf8f25",
+    "npm-test.json": "7204f86ce3311121588fda597917fb3daae4b93f92a5eeda42bd2f02aff15691",
+    "probe.json": "ceceebe31521369e551aa44cf540734d221a933956831fe449765e9c3b36456b",
+    "publish-dry.json": "9cd9a12272e42a21be43b3834cd454a59ed7870ed791d2475b9547323310172a",
+    "audit-main.json": "382f9233f5066003f090905f3bfc9cbeda5d60b40cdb4f395d0af5cc1da07a09",
+    "audit-wiki.json": "519bca292a0d8fef7deadbdfcc69301627668017aec11c79c9c4c5979e0c2616",
+    "direct-git.json": "38360cb649291a5e12824c3f6596559685e6b2389b66e472b37fcf4daf5373c0",
+    "build-b1.log": "50d338dba0f11b0c58f0e51de413b3dc918397100a237b8c6f35f775a862d969",
+    "suite-b1.log": "4f6382c66b13b641bf4bb5e52af94ea15a4e4b889767069bbefa5c7859d29c71",
+    "repro-b1.log": "7e747867606f47446ef2c696137b8f599f440ca2f49d76fca92dc6cd20925dc3",
+    "perf/report.json": "b587fbc2a2d5052d1f8658203864cbc42fdc749afcc165b690b53b69878b624e"
+  }
+}

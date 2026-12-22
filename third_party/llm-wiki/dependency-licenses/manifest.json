@@ -1,11 +1,11 @@
 [
   {
     "name": "dompurify",
-    "version": "3.4.17",
+    "version": "3.5.2",
     "license": "(MPL-2.0 OR Apache-2.0)",
     "notices": [
       {
-        "file": "dompurify@3.4.17-LICENSE",
+        "file": "dompurify@3.5.2-LICENSE",
         "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
       }
     ]

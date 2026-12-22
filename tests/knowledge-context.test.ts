@@ -46,6 +46,30 @@ test('B finds middle evidence with adjacent negation and exceptions without rewr
   assert.ok(countContextTokens(packet) <= 1700);
 });
 
+test('a complete C packet is stable across queries and input permutations but reflects changes to visible evidence', () => {
+  const docs = [doc('C', 'Glacier\n❄', { id: 'b', title: 'Glacier' }), doc('C', 'Orchid', { id: 'a', title: 'Orchid', entryIds: ['ref'] })];
+  const first = createContextPacket(docs, { query: 'Glacier' });
+  assert.deepEqual(first, createContextPacket([...docs].reverse(), { query: 'Orchid' }));
+  assert.deepEqual(first.directory.map(entry => entry.id), ['a', 'b']);
+  assert.equal(first.truncated, false);
+  assert.equal(first.tokenEstimate, countContextTokens(first));
+  for (const change of [{ entryIds: ['other'] }, { version: 3 }, { content: 'new' }, { library: 'employee' as const }, { verified: false }]) {
+    assert.notEqual(first.packetId, createContextPacket([docs[0]!, { ...docs[1]!, ...change }]).packetId);
+  }
+  const partial = createContextPacket(docs, { query: 'Glacier', endLine: 1 });
+  assert.equal(partial.pieces[0]?.text, 'Glacier', 'an explicit range must not take the full-overview path');
+});
+
+test('C checks the serialized envelope before choosing the stable order', () => {
+  const docs = [doc('C', '小'.repeat(230), { id: 'a', title: 'Orchid' }), doc('C', '大'.repeat(230), { id: 'b', title: 'Glacier' })];
+  for (const [query, expected] of [['Glacier', 'b'], ['Orchid', 'a']]) {
+    const packet = createContextPacket(docs, { query, maxTokens: 1500 });
+    assert.equal(packet.pieces[0]?.id, expected);
+    assert.ok(packet.truncated && packet.continuation?.length);
+    assert.ok(countContextTokens(packet) <= 1500);
+  }
+});
+
 test('C routes task topics and keeps versioned B references under its complete serialized budget', () => {
   const documents = Array.from({ length: 28 }, (_, index) => doc('C', '界面排期与人员安排。', { id: `noise-${index}`, title: '办公周报', entryIds: [`office-${index}`] }));
   documents.splice(18, 0, doc('C', '支付回执丢失时需要遵循幂等与退款例外。', { id: 'payment', title: '支付重试与退款', entryIds: ['payment-retry'] }));
