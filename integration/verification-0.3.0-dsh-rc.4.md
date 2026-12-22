@@ -25,7 +25,7 @@
 
 在 DSH 中启用官方实验性自定义索引，通过官方插件管理器安装、重启、读取中文详情、访问已鉴权 API、移除并重启，核对 API 已撤销，最后移除该测试索引。独立的回环索引模拟更高兼容版本与更高不兼容版本，验证 DSH 只推荐前者。模拟版本未向公网发布。
 
-[Git 市场](../market/README.md) 采用固定提交。刷新时由 DSH 检测可更新版本，安装仍需确认。rc.2 与 rc.4 的插件版本同为 `0.3.0`，请按[升级说明](./README.md) 使用独立安装来源。公共 npm 上架状态与回环测试分开核对，只有实际下载并验证公共 npm 归档之后才会生成对应的 npm 索引。
+[Git 市场](../market/README.md) 采用固定提交。刷新时由 DSH 检测可更新版本，安装仍需确认。rc.2 与 rc.4 的插件版本同为 `0.3.0`，请按[升级说明](./README.md) 使用独立安装来源。公共 npm 上架与回环测试分别核对，结果见下方“npm 公共仓库”。
 
 ### 公开源码重建
 
@@ -42,6 +42,12 @@
 | pnpm 11.24.0（npm 分发） | 0 | 419 / 419 | 0 | 已撤销 |
 | pnpm 11.29.1（npm 分发） | 0 | 419 / 419 | 0 | 已撤销 |
 | pnpm 12.30.1（Windows x64 原生程序） | 0 | 419 / 419 | 0 | 已撤销 |
+
+### npm 公共仓库
+
+[`dsh-plugin-composable-workforce@0.3.0`](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.3.0) 于 2026-12-22 05:10:26 UTC 在公共 npm 发布。发布后确认 `latest` 指向 `0.3.0`。使用独立的无登录配置及全新 npm 缓存运行 `npm pack dsh-plugin-composable-workforce@latest --ignore-scripts`，并从[默认归档地址](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.3.0.tgz) 匿名下载。两份结果均与 GitHub 交付归档逐字节相同，1,347,831 字节，419 个文件。核对了 SHA-256、registry 的 SHA-512、运行时依赖和精确宿主声明。
+
+npm 接收上传后曾显示 `0.0.0-stage`，版本页标注 `0.3.0` 正在自动审核。版本可见后，默认归档地址曾短暂返回缓存的 404。确认默认地址实际可下载并且摘要一致后生成 [npm 市场索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json)，原有 Git 索引保持独立。首次等待超时后仅重新查询和下载，没有重复上传。
 
 ### Windows 移除复测
 

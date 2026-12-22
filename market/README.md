@@ -4,14 +4,22 @@
 
 由 [TigerHour](https://github.com/TigerHour) 维护的第三方索引，使用 DSH 官方格式 1。
 
-**在 DSH 中粘贴此地址**
+**在 DSH 中选择一个订阅地址**
+
+通过 npm 安装，适合新用户。发布时会从公共仓库重新下载并核对归档，验证通过后才更新此索引。
+
+```text
+https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json
+```
+
+通过 Git 固定提交安装，已订阅该地址的用户可继续使用。
 
 ```text
 https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json
 ```
 
 1. 在 **插件 → 实验性插件** 开启 **自定义插件索引**。
-2. 在 **发现 → 添加索引源** 中粘贴上面的完整地址。
+2. 在 **发现 → 添加索引源** 中粘贴所选的完整地址。
 3. 搜索 **Graph Horses**。核对来源、版本和宿主要求后确认安装。按提示重启当前 profile 并刷新页面。
 
 ## Graph Horses 数字员工
@@ -20,14 +28,15 @@ https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.j
 
 | 插件 | 适用宿主 | Node.js | 安装来源 |
 | --- | --- | --- | --- |
-| [`dsh-plugin-composable-workforce`](../docs/DETAIL.zh.md) `0.3.0` | `0.3.0-rc.4` | `^24.22.3 \|\| >=26.13.1` | 本仓库固定 Git 提交 |
+| [`dsh-plugin-composable-workforce`](../docs/DETAIL.zh.md) `0.3.0` | `0.3.0-rc.4` | `^24.22.3 \|\| >=26.13.1` | [npm 公开版](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.3.0) 或本仓库固定 Git 提交 |
 
-[查看索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) · [下载 .tgz](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.3.0-dsh-rc.4/dsh-plugin-composable-workforce-0.3.0.tgz) · [SHA-256](../releases/v0.3.0-dsh-rc.4/dsh-plugin-composable-workforce-0.3.0.tgz.sha256) · [验收记录](../integration/verification-0.3.0-dsh-rc.4.md) · [安装与卸载](../integration/README.md)
+[npm 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) · [Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) · [下载 .tgz](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.3.0-dsh-rc.4/dsh-plugin-composable-workforce-0.3.0.tgz) · [SHA-256](../releases/v0.3.0-dsh-rc.4/dsh-plugin-composable-workforce-0.3.0.tgz.sha256) · [验收记录](../integration/verification-0.3.0-dsh-rc.4.md) · [安装与卸载](../integration/README.md)
 
 ## 版本更新
 
-- **从此索引安装**。发布时根据验收记录生成索引。DSH 读取或刷新时，会识别同一 Git 仓库目录中更高、兼容的插件版本。索引有缓存，用“刷新”可立即重取。安装更新需用户确认。
-- **从 npm 安装**。DSH 通过对应的 registry 查询更高版本。只有在线包完整性校验通过后，发布命令才会生成相应的 npm 索引。
+- **从 Git 索引安装**。发布时根据验收记录生成索引。DSH 读取或刷新时，会识别同一 Git 仓库目录中更高、兼容的插件版本。索引有缓存，用“刷新”可立即重取。安装更新需用户确认。
+- **从 npm 索引安装**。DSH 通过 npm 查询更新。当前精确安装目标为 `dsh-plugin-composable-workforce@0.3.0`，[npm 归档](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.3.0.tgz) 与 GitHub 下载包的 SHA-256 相同。
+- **切换来源**。两个索引提供同一个插件。现有用户可保留原来源。切换时先在原 profile 做保留数据卸载，再从新来源安装。
 - **从本地归档安装**。使用新的独立路径添加归档。若切换到市场来源，先在原 profile 做保留数据卸载。
 - **从 DSH `0.3.0-rc.2` 升级**。插件版本仍为 `0.3.0`。同号构建不会出现更高版本提示，请核对新包哈希及 `engines.dsh`。
 - **停止接收此来源**。在“发现”中删除该索引。移除来源不会卸载插件，完整清理请按上方指南操作。
@@ -38,6 +47,6 @@ Windows 上独立版 pnpm 11.24.0 偶发移除报错。使用 npm 分发的 pnpm
 
 ## English
 
-This is a third-party plugin index for DeepSeek Harness. Enable **Custom plugin indexes** under **Plugins → Experimental plugins**. Open **Discover**, add the raw index URL above, and search for **Graph Horses**. Verify the repository and commit before confirming installation.
+This is a third-party plugin index for DeepSeek Harness. Enable **Custom plugin indexes** under **Plugins → Experimental plugins**. Open **Discover**, add either the [npm index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) or the [Git index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json), and search for **Graph Horses**. Verify the exact [npm version](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.3.0) or Git commit before confirming installation.
 
-DSH can offer newer compatible versions from the same Git source when it refreshes the index. Confirm the update, then restart the profile if prompted and refresh the page. The rc.2 and rc.4 builds both use plugin version 0.3.0. Reinstall from the new source to switch between them. [Plugin details](../docs/DETAIL.md) · [Installation and cleanup](../integration/README.md)
+DSH checks for updates from the installed source. The npm and Git indexes provide the same plugin. Existing Git subscribers can keep their current source. Confirm the update, then restart the profile if prompted and refresh the page. The rc.2 and rc.4 builds both use plugin version 0.3.0. Reinstall from the new source to switch between them. [Plugin details](../docs/DETAIL.md) · [Installation and cleanup](../integration/README.md)

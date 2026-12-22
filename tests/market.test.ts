@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { marketInstallTarget, parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index';
-import { buildIndex, repository, verifyRelease } from '../scripts/market.mjs';
+import { buildIndex, repository, verifiedNpmTimestamp, verifyPublicTarball, verifyRelease, waitForPublication } from '../scripts/market.mjs';
 
 const json = async (file: string) => JSON.parse(await readFile(file, 'utf8'));
 const pkg = await json('package.json');
@@ -60,4 +60,66 @@ test('release gate binds successful checks, host, version, archive size, checksu
   assert.throws(() => verifyRelease(pkg, receipt, bytes, sha256));
   assert.throws(() => verifyRelease(pkg, { ...receipt, checks: { ...receipt.checks, upgrade: false } }, bytes, checksum));
   assert.throws(() => verifyRelease(pkg, { ...receipt, host: { version: '0.1.0' } }, bytes, checksum));
+});
+
+test('npm validation can outlast the first minute without resubmitting or indexing the placeholder', async () => {
+  let submits = 0, elapsed = 0;
+  const pending = { versions: { '0.0.0-stage': { version: '0.0.0-stage' } } };
+  const published = { versions: { [pkg.version]: { version: pkg.version } }, time: { [pkg.version]: '2026-12-22T05:10:00Z' } };
+  const read = async () => !submits ? undefined : elapsed < 120000 ? pending : published;
+  const pause = async (ms: number) => { elapsed += ms; };
+  const submit = () => { submits++; };
+  const result = await waitForPublication(pkg.version, read, submit, pause);
+  assert.deepEqual(result, { version: pkg.version, published: published.time[pkg.version] });
+  assert.deepEqual(await waitForPublication(pkg.version, read, submit, pause), result);
+  assert.equal(submits, 1);
+  assert.equal(elapsed, 120000);
+});
+
+test('npm verification alone cannot upload, and an unavailable registry is not a missing version', async () => {
+  let elapsed = 0, submits = 0;
+  const pause = async (ms: number) => { elapsed += ms; };
+  await assert.rejects(waitForPublication(pkg.version, async () => undefined, undefined, pause), /verify-npm/);
+  assert.equal(elapsed, 600000);
+  await assert.rejects(waitForPublication(pkg.version, async () => { throw Error('registry offline'); },
+    () => { submits++; }, pause), /registry offline/);
+  assert.equal(submits, 0);
+});
+
+test('offline checks bind the public npm index, registry and archive to the same verified release', () => {
+  const file = pkg.name + '-' + pkg.version + '.tgz';
+  const index = Buffer.from(JSON.stringify(buildIndex(npm)));
+  const registry = npm.source.registry + pkg.name;
+  const archive = { file, sha256: 'fixture', integrity: 'sha512-fixture' };
+  const published = {
+    name: pkg.name, version: pkg.version, dsh: pkg.engines.dsh, registry, tarball: registry + '/-/' + file,
+    sha256: archive.sha256, integrity: archive.integrity, publishedAt: new Date(npm.publishTimestamp * 1000).toISOString(),
+    marketIndexSha256: createHash('sha256').update(index).digest('hex'),
+  };
+  const receipt = { plugin: { ...pkg, archive }, market: { npm: published } };
+  assert.equal(verifiedNpmTimestamp(receipt, index), npm.publishTimestamp);
+  assert.throws(() => verifiedNpmTimestamp(receipt, Buffer.from('tampered index')), /digest/);
+  for (const key of ['name', 'version', 'dsh', 'sha256', 'integrity', 'registry', 'tarball']) {
+    assert.throws(() => verifiedNpmTimestamp({ ...receipt, market: { npm: { ...published, [key]: 'different' } } }, index));
+  }
+});
+
+test('npm waits out a cached 404 at the canonical tarball URL and rejects other errors or changed bytes', async () => {
+  const url = npm.source.registry + pkg.name + '/-/' + pkg.name + '-' + pkg.version + '.tgz';
+  const bytes = Buffer.from('accepted');
+  const delays: number[] = [];
+  let calls = 0;
+  const read = async (input: string) => {
+    assert.equal(input, url);
+    return ++calls < 3 ? new Response(null, { status: 404 }) : new Response(bytes);
+  };
+  const wait = async (ms: number) => { delays.push(ms); };
+  await verifyPublicTarball(url, bytes, read, wait);
+  assert.equal(calls, 3);
+  await assert.rejects(verifyPublicTarball(url, bytes, async () => new Response('different'), wait), /differs/);
+  await assert.rejects(verifyPublicTarball(url, bytes, async () => new Response(null, { status: 403 }), wait), /403/);
+  await assert.rejects(verifyPublicTarball('https://example.org/other', bytes, read, wait));
+  assert.deepEqual(delays, [15000, 15000]);
+  await assert.rejects(verifyPublicTarball(url, bytes, async () => new Response(null, { status: 404 }), wait), /404/);
+  assert.equal(delays.length, 26);
 });

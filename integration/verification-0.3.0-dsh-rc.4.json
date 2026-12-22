@@ -339,6 +339,20 @@
         "bundle": false,
         "installedFiles": false
       }
+    },
+    "npm": {
+      "name": "dsh-plugin-composable-workforce",
+      "version": "0.3.0",
+      "latest": "0.3.0",
+      "publishedAt": "2026-12-22T05:10:26.882Z",
+      "registry": "https://registry.npmjs.org/dsh-plugin-composable-workforce",
+      "tarball": "https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.3.0.tgz",
+      "sha256": "09f9d0f0864d458d4dd87908f84edd7fe749516bdd58e3c8b755f1a6c92b58f5",
+      "integrity": "sha512-xeHBXZML4ZjTbcEyji4jt752TB8Sd3bnCmobW23YERdO/kaCj4o0KWg4QGNhBzsQx7rIGwjQAzomaObKzOTVmw==",
+      "installedPackageFiles": 419,
+      "size": 1347831,
+      "dsh": "0.3.0-rc.4",
+      "marketIndexSha256": "551214ad4ea8fbf39f6547dd89f8b3edbe6644ef28a039397d87c1985cfe4c39"
     }
   },
   "scope": {
@@ -367,6 +381,7 @@
     "build-b1.log": "50d338dba0f11b0c58f0e51de413b3dc918397100a237b8c6f35f775a862d969",
     "suite-b1.log": "4f6382c66b13b641bf4bb5e52af94ea15a4e4b889767069bbefa5c7859d29c71",
     "repro-b1.log": "7e747867606f47446ef2c696137b8f599f440ca2f49d76fca92dc6cd20925dc3",
-    "perf/report.json": "b587fbc2a2d5052d1f8658203864cbc42fdc749afcc165b690b53b69878b624e"
+    "perf/report.json": "b587fbc2a2d5052d1f8658203864cbc42fdc749afcc165b690b53b69878b624e",
+    "public-npm.json": "1cfc7e2c6a4ea40a0308b967197a2c6cdbd3de9ae1ee3b00bd980fec2daf638d"
   }
 }

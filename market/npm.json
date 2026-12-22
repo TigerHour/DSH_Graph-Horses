@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Graph Horses · DSH Plugins",
+    "zh": "Graph Horses · DSH 插件市场"
+  },
+  "description": {
+    "en": "Independent plugins by TigerHour",
+    "zh": "TigerHour 维护的第三方插件索引"
+  },
+  "metadata": {
+    "categories": {
+      "productivity": {
+        "title": {
+          "en": "Productivity",
+          "zh": "生产力"
+        }
+      }
+    },
+    "labels": {
+      "workflow": {
+        "title": {
+          "en": "Workflow",
+          "zh": "工作流"
+        }
+      },
+      "knowledge": {
+        "title": {
+          "en": "Knowledge",
+          "zh": "知识库"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-plugin-composable-workforce",
+      "author": "TigerHour",
+      "title": {
+        "en": "Graph Horses · Digital Workforce",
+        "zh": "Graph Horses · 数字员工"
+      },
+      "description": {
+        "en": "Build role-based teams with shared knowledge, delegate work in DSH conversations and review deliverables.",
+        "zh": "为项目组建数字员工团队，在 DSH 对话中按岗位调用知识、委派工作并验收交付。"
+      },
+      "icon": "./icon.svg",
+      "homepage": "https://github.com/TigerHour/DSH_Graph-Horses/tree/main/market",
+      "repository": {
+        "url": "https://github.com/TigerHour/DSH_Graph-Horses"
+      },
+      "metadata": {
+        "category": "productivity",
+        "keywords": [
+          "dsh-plugin",
+          "deepseek-harness",
+          "graph-horses",
+          "workflow",
+          "knowledge-base"
+        ],
+        "labels": [
+          "workflow",
+          "knowledge"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.3.0",
+          "publishTimestamp": 1797916226,
+          "engines": {
+            "dsh": "0.3.0-rc.4"
+          },
+          "source": {
+            "type": "npm",
+            "registry": "https://registry.npmjs.org/"
+          }
+        }
+      ]
+    }
+  ]
+}

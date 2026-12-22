@@ -82,40 +82,85 @@ export function verifyRelease(pkg, receipt, bytes, checksum) {
   }
 }
 
-async function registryVersion(pkg) {
-  const response = await fetch(registry + pkg.name, { redirect: 'error', signal: AbortSignal.timeout(20_000) });
+export function verifiedNpmTimestamp(receipt, index) {
+  const { plugin, market: { npm } } = receipt;
+  assert.equal(npm.name, plugin.name);
+  assert.equal(npm.version, plugin.version);
+  assert.equal(npm.dsh, plugin.engines.dsh);
+  assert.equal(npm.sha256, plugin.archive.sha256);
+  assert.equal(npm.integrity, plugin.archive.integrity);
+  assert.equal(npm.registry, registry + plugin.name);
+  assert.equal(npm.tarball, npm.registry + '/-/' + plugin.archive.file);
+  assert.equal(npm.marketIndexSha256, digest(index), 'Published npm index digest differs');
+  return Math.floor(Date.parse(npm.publishedAt) / 1000);
+}
+
+async function registryMetadata(pkg) {
+  const response = await fetch(registry + pkg.name, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20_000) });
   if (response.status === 404) return;
   assert.equal(response.status, 200, 'Cannot confirm registry availability');
   const json = await response.json();
-  const record = json.versions?.[pkg.version];
-  if (record) return { ...record, published: json.time[pkg.version] };
+  assert.equal(json.name, pkg.name, 'Unexpected registry package');
+  assert.ok(json.versions && typeof json.versions === 'object', 'Incomplete registry metadata');
+  return json;
 }
 
-async function publishVerified(pkg, archive, bytes) {
-  let record = await registryVersion(pkg);
-  if (!record) {
+// npm can accept an upload before making it public. A 0.0.0-stage placeholder
+// is never an install target. Only the initial read may trigger a submission.
+export async function waitForPublication(version, read, submit, pause = delay) {
+  let metadata = await read();
+  if (!metadata?.versions[version] && submit) {
+    await submit();
+    metadata = await read();
+  }
+  // Give registry validation ten minutes, independent of network latency.
+  for (let attempt = 0; !metadata?.versions[version] && attempt < 48; attempt++) {
+    await pause(attempt < 12 ? 5000 : 15000);
+    metadata = await read();
+  }
+  const record = metadata?.versions[version];
+  assert.ok(record, 'Version not public yet. Check npm validation, then run node scripts/market.mjs verify-npm without uploading again.');
+  return { ...record, published: metadata.time[version] };
+}
+
+// A registry edge may still cache a 404 for the canonical tarball URL after
+// the version becomes public. Do not publish the feed until this exact URL works.
+export async function verifyPublicTarball(url, bytes, request = fetch, pause = delay) {
+  assert.equal(new URL(url).origin, new URL(registry).origin);
+  for (let attempt = 0; ; attempt++) {
+    const response = await request(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(60_000) });
+    if (response.status === 200) {
+      assert.equal(digest(Buffer.from(await response.arrayBuffer())), digest(bytes), 'Downloaded package differs');
+      return;
+    }
+    await response.body?.cancel();
+    if (response.status !== 404 || attempt >= 24) {
+      throw Error(`npm tarball HTTP ${response.status}. Retry with node scripts/market.mjs verify-npm.`);
+    }
+    if (!attempt) console.log('Waiting for the public npm tarball URL to resolve.');
+    await pause(15_000);
+  }
+}
+
+async function publishVerified(pkg, archive, bytes, upload) {
+  const submit = () => {
     assert.ok(process.env.npm_execpath, 'Run through npm run release:npm');
     execFileSync(process.execPath, [process.env.npm_execpath, 'publish', archive, '--access=public', '--tag=latest',
       '--registry=' + registry, '--ignore-scripts'], { cwd: root, stdio: 'inherit' });
-    for (let i = 0; !record && i < 10; i++) {
-      if (i) await delay(3000);
-      record = await registryVersion(pkg);
-    }
-  }
-  assert.ok(record, 'Publication not visible yet. Run the same command again to verify it.');
+    console.log('Upload accepted. Waiting for npm to serve the verified version.');
+  };
+  const record = await waitForPublication(pkg.version, () => registryMetadata(pkg), upload ? submit : undefined);
   assert.equal(record.name, pkg.name);
   assert.equal(record.version, pkg.version);
   assert.equal(record.engines.dsh, harnessVersion);
   assert.equal(record.dist.integrity, 'sha512-' + digest(bytes, 'sha512', 'base64'), 'npm version has different bytes');
-  assert.equal(new URL(record.dist.tarball).origin, new URL(registry).origin);
-  const download = await fetch(record.dist.tarball, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
-  assert.ok(download.ok);
-  assert.equal(digest(Buffer.from(await download.arrayBuffer())), digest(bytes), 'Downloaded package differs');
+  assert.equal(record.dist.tarball, registry + pkg.name + '/-/' + pkg.name + '-' + pkg.version + '.tgz');
+  await verifyPublicTarball(record.dist.tarball, bytes);
   return Math.floor(Date.parse(record.published) / 1000);
 }
 
 async function main(command) {
-  assert.ok(['check', 'refresh', 'publish'].includes(command), 'Expected check, refresh or publish');
+  assert.ok(['check', 'refresh', 'publish', 'verify-npm'].includes(command), 'Expected check, refresh, publish or verify-npm');
   await checkVersionAlignment(root);
   const pkg = await readJson('package.json');
   const build = `${pkg.version}-dsh-${harnessVersion.slice(pkg.version.length + 1) || 'stable'}`;
@@ -148,8 +193,12 @@ async function main(command) {
     console.log(raw + name, pkg.name + '@' + pkg.version, pkg.engines.dsh);
   }
   await sync({ type: 'git', url: repository, commit }, publishTimestamp);
-  if (command === 'publish') {
-    const published = await publishVerified(pkg, archive, bytes);
+  if (command === 'check' && receipt.market.npm) {
+    const index = await readFile(resolve(dir, 'npm.json'));
+    await sync({ type: 'npm', registry }, verifiedNpmTimestamp(receipt, index));
+  }
+  if (command === 'publish' || command === 'verify-npm') {
+    const published = await publishVerified(pkg, archive, bytes, command === 'publish');
     await sync({ type: 'npm', registry }, published);
   }
 }
