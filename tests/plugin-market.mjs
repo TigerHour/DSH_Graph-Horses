@@ -147,13 +147,17 @@ try {
   checks.push('official market recommends the expected compatible bundle and exact install target');
   console.log('Compatible', target.spec);
   let discoveryError;
-  if (version.source.type === 'git') {
+  // The loopback registry exercises packaging before there are public package files.
+  if (version.source.type === 'git' || version.source.registry === 'https://registry.npmjs.org/') {
     try {
-      const detail = await rpc('pluginMarket/readEntryDetail', { url, name: pkg.name, version: pkg.version, language: 'zh' });
-      assert.equal(detail.status, 'found', JSON.stringify(detail).slice(0, 200));
-      assert.equal(detail.markdown, await readFile(resolve(expectedRoot, 'docs/DETAIL.zh.md'), 'utf8'));
-      checks.push('the Discover detail page matches the document in the pinned commit');
-      console.log('Discover localized document verified');
+      for (const language of ['zh', 'en']) {
+        const detail = await rpc('pluginMarket/readEntryDetail', { url, name: pkg.name, version: pkg.version, language });
+        assert.equal(detail.status, 'found', JSON.stringify(detail).slice(0, 200));
+        const file = language === 'zh' ? 'docs/DETAIL.zh.md' : 'docs/DETAIL.md';
+        assert.equal(detail.markdown, await readFile(resolve(expectedRoot, file), 'utf8'));
+        checks.push(`the Discover ${language} detail page matches the accepted archive`);
+        console.log('Discover localized document verified', language);
+      }
     } catch (error) { discoveryError = error; console.warn(redactWebAuth(error.message).slice(0, 400)); }
   }
   const expected = { name: pkg.name, version: pkg.version };

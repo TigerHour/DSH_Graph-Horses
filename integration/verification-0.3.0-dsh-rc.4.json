@@ -266,6 +266,57 @@
       "core.autocrlf": false,
       "sha256": "09f9d0f0864d458d4dd87908f84edd7fe749516bdd58e3c8b755f1a6c92b58f5",
       "logSha256": "450d36ad4d6e882140a80f61e8b733678947731b623b458cc333134f77efeef1"
+    },
+    "npmAdditionalChecks": {
+      "firstRun": {
+        "passed": 909,
+        "failed": 1,
+        "incompleteFile": "tests/knowledge-library.test.ts"
+      },
+      "isolatedFile": {
+        "passed": 11,
+        "failed": 0
+      },
+      "documentParser": {
+        "runs": 8,
+        "testsPerRun": 2,
+        "failed": 0
+      }
+    },
+    "npmLifecycle": {
+      "tarballSha256": "09f9d0f0864d458d4dd87908f84edd7fe749516bdd58e3c8b755f1a6c92b58f5",
+      "checks": 17,
+      "passed": true,
+      "programFiles": {
+        "before": {
+          "sha256": "e7d2c392acae88ce60eeaa4503437b187d54958dc31106031f7113ca43e150cd",
+          "files": 43395
+        },
+        "after": {
+          "sha256": "e7d2c392acae88ce60eeaa4503437b187d54958dc31106031f7113ca43e150cd",
+          "files": 43395
+        }
+      },
+      "comparisonToInitialRun": {
+        "allFiles": {
+          "sha256": "e7d2c392acae88ce60eeaa4503437b187d54958dc31106031f7113ca43e150cd",
+          "files": 43395
+        },
+        "additionalFile": "@deepseek-ai/dsh-cua-windows/native/bin/win-x64/dsh-cua-windows.log",
+        "originalFiles": {
+          "sha256": "1e878690eb1d5d52d206c534032060cda6fbfa04bb7b965be1a61d0207ca6cec",
+          "files": 43394
+        }
+      },
+      "hostUnchanged": true,
+      "pnpm": "11.29.1"
+    },
+    "postPublicationTests": {
+      "total": 915,
+      "passed": 915,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0
     }
   },
   "market": {
@@ -353,6 +404,27 @@
       "size": 1347831,
       "dsh": "0.3.0-rc.4",
       "marketIndexSha256": "551214ad4ea8fbf39f6547dd89f8b3edbe6644ef28a039397d87c1985cfe4c39"
+    },
+    "online-npm": {
+      "index": "https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json",
+      "target": {
+        "spec": "dsh-plugin-composable-workforce@0.3.0",
+        "registry": "https://registry.npmjs.org/"
+      },
+      "update": "registry",
+      "installedFiles": 419,
+      "checks": [
+        "official market recommends the expected compatible bundle and exact install target",
+        "the Discover zh detail page matches the accepted archive",
+        "the Discover en detail page matches the accepted archive",
+        "the installed bundle exposes its localized detail document",
+        "installation, restart, exact artifact digests, private state API and native update method",
+        "official removal, restart, unmounted API and independent index removal"
+      ],
+      "pnpm": "11.29.1",
+      "install": 0,
+      "remove": 0,
+      "anonymous": true
     }
   },
   "scope": {
@@ -382,6 +454,14 @@
     "suite-b1.log": "4f6382c66b13b641bf4bb5e52af94ea15a4e4b889767069bbefa5c7859d29c71",
     "repro-b1.log": "7e747867606f47446ef2c696137b8f599f440ca2f49d76fca92dc6cd20925dc3",
     "perf/report.json": "b587fbc2a2d5052d1f8658203864cbc42fdc749afcc165b690b53b69878b624e",
-    "public-npm.json": "1cfc7e2c6a4ea40a0308b967197a2c6cdbd3de9ae1ee3b00bd980fec2daf638d"
+    "public-npm.json": "1cfc7e2c6a4ea40a0308b967197a2c6cdbd3de9ae1ee3b00bd980fec2daf638d",
+    "online-npm.json": "ac156fb716ffae90ffaecf9a118c198691a76270082a6983072b32e1a86feb0f",
+    "online-npm-detail.json": "e6792cc53dabb6120b5ca5ee7223c0deb63ceec732dd57f8156d1298b65587d6",
+    "npm-market-suite.log": "74ad00d58536d00fc0df89d1be11a79465b4fc291159f6b9d864faf5f3d4a84f",
+    "npm-library-repro.log": "a3f2d3268c4b9984b479c1244ee150e89656f3d19e76018d0037b8e463f84c7d",
+    "parser-recheck.json": "248df29a4a652512db6dd037829a5f77696026543520532a8dd936bf74ab6c00",
+    "host-comparison.json": "094147cf1d5ea003717ba2984663ebfbcd816ae39d6d8a9babdf7e78c6fd7eb0",
+    "npm-lifecycle/report.json": "12048c0ad275e97743572180467fad3bee13931655fbb43055d37cb4dbacd06d",
+    "npm-market-recheck.log": "648df8775764f6204e6ceeb814564702f90aa26c5dba4f2f73348c63725dbc8a"
   }
 }

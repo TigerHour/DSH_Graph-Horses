@@ -55,6 +55,6 @@ node scripts/market.mjs verify-npm
 
 将发布元数据、归档摘要和 `market/npm.json` 的 SHA-256 记入本次验收记录的 `market.npm`，再运行 `npm run market:check`。
 
-将本次更新的索引、校验文件和验收记录随源码提交至 `main`，使用独立的 `v0.3.0-dsh-rc.4` 源码标签。发布后设置 `WORKFORCE_MARKET_URL` 为公网索引地址，再运行 `npm run test:market`。检查 npm 来源时还要将 `WORKFORCE_MARKET_FILE` 设为 `market/npm.json`。不要同时设置 `WORKFORCE_MARKET_ARCHIVE`。
+将本次更新的索引、校验文件和验收记录随源码提交至 `main`，使用独立的 `v0.3.0-dsh-rc.4` 源码标签。发布后设置 `WORKFORCE_MARKET_URL` 为公网索引地址，再运行 `npm run test:market`。检查 npm 来源时还要将 `WORKFORCE_MARKET_FILE` 设为 `market/npm.json`。公网测试会在安装前检查发现页的中英文详情是否与验收归档一致。不要同时设置 `WORKFORCE_MARKET_ARCHIVE`。
 
 后续兼容版本随发布命令更新对应的索引。DSH 默认缓存成功读取的索引 10 分钟，手动刷新会重新获取。用户确认后由 DSH 下载安装，插件自身不会在后台改写宿主或 profile。
