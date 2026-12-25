@@ -36,6 +36,28 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, fail = false
   return { store, employee, project, engine, repository, calls, target, space, run };
 }
 
+test('idle disposal does not reopen archived libraries or start new compilation', async t => {
+  const f = await fixture(t);
+  const policy = t.mock.method(f.repository, 'archivePolicy');
+  const sources = t.mock.method(f.repository, 'sources');
+  await Promise.all([f.engine.dispose(), f.engine.dispose()]);
+  assert.equal(policy.mock.callCount(), 0);
+  assert.equal(sources.mock.callCount(), 0);
+  assert.equal(f.calls.length, 0);
+});
+
+test('disposal retries a failed archive pass even when its inputs have not changed', async t => {
+  const f = await fixture(t);
+  const policy = f.repository.archivePolicy.bind(f.repository);
+  const read = t.mock.method(f.repository, 'archivePolicy', policy);
+  read.mock.mockImplementationOnce(async () => { throw new Error('temporary read failure'); });
+  await assert.rejects(f.engine.flush(), /temporary read failure/);
+  await f.engine.dispose();
+  assert.equal(read.mock.callCount(), 2);
+  assert.deepEqual(read.mock.calls[1]!.arguments, read.mock.calls[0]!.arguments);
+  assert.equal(f.calls.length, 0);
+});
+
 test('a reference arriving after the archive read remains eligible at the next strict checkpoint', async t => {
   const f = await fixture(t);
   const writer = new KnowledgeRepository(f.repository.rootPath);

@@ -965,7 +965,8 @@ try {
   metrics.currentResume = { time: Date.now(), pageNavigations: metrics.pageNavigations.length };
   await page.unroute(commandRoute, interceptCurrentResume);
   await currentViewGate.dispose();
-  await expect(picker()).toContainText('工作流：' + flow.name);
+  // This handoff reloads the native Web profile and its session projection.
+  await expect(picker()).toContainText('工作流：' + flow.name, { timeout: 30_000 });
   await expect(page.locator('[data-composer-input][contenteditable=true]')).toBeVisible({ timeout: 20000 });
   await expect(page.locator('[data-composer-input][contenteditable=true]')).toHaveText(unsentDraft);
   await expect(page.locator('.wf-native-dock')).toHaveCount(0);

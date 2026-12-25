@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -10,6 +10,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 await checkVersionAlignment(root);
 await mkdir(resolve(root, 'lib'), { recursive: true });
 await buildLlmWiki(root);
+await copyFile(resolve(root, 'src/knowledge/document-parser.cjs'), resolve(root, 'lib/document-parser.cjs'));
 await build({entryPoints: [resolve(root, 'src/harness/host.ts')], outfile: resolve(root, 'lib/index.js'), bundle: true, platform: 'node', format: 'esm', packages: 'external', target: 'node22', sourcemap: true});
 await build({entryPoints: [resolve(root, 'src/tools/upgrade-software-defaults.ts')], outfile: resolve(root, 'lib/upgrade-software-defaults.js'), bundle: true, platform: 'node', format: 'esm', packages: 'external', target: 'node22'});
 const client = await build({

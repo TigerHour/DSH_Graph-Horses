@@ -1,10 +1,6 @@
-import { isLegacyStandaloneRun } from '../domain/conversation-session.js';
-import type { WorkforceRun } from '../domain/types.js';
-
 type Block = { readonly reason: string };
 interface BlockStore { getSnapshot(): Block | undefined; subscribe(listener: () => void): () => void }
 interface BlockRegistry { set(sessionId: string, block: Block | undefined): void; storeFor(sessionId: string): BlockStore }
-type Delivery = Pick<WorkforceRun, 'sessionId' | 'status' | 'parentRunId' | 'conversationWorkflow' | 'conversationEmployee' | 'workflow' | 'workTaskId'>;
 
 /** Public ComposerBlocks protects a one-shot delivery until its Host owner is released. */
 export function createEmployeeConversationBlocks(registry: BlockRegistry, reason: () => string, isActive: () => boolean = () => true) {
@@ -28,15 +24,15 @@ export function createEmployeeConversationBlocks(registry: BlockRegistry, reason
     pending.delete(sessionId); entry.unsubscribe();
     if (registry.storeFor(sessionId).getSnapshot() === entry.block) registry.set(sessionId, undefined);
   };
-  const seed = (runs: readonly Delivery[]) => { for (const run of runs) if (run.sessionId && isLegacyStandaloneRun(run)) hold(run.sessionId); };
+  const seed = (ids: readonly string[]) => { for (const id of ids) hold(id); };
   return {
     hold,
     seed,
-    async restore(load: () => Promise<readonly Delivery[]>): Promise<boolean> {
+    async restore(load: () => Promise<readonly string[]>): Promise<boolean> {
       try {
-        const runs = await load();
+        const ids = await load();
         if (disposed || !isActive()) return false;
-        seed(runs); return true;
+        seed(ids); return true;
       } catch (error) {
         if (disposed || !isActive()) return false;
         throw error;

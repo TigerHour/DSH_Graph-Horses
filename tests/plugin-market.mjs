@@ -3,15 +3,15 @@
  * Use a throwaway DSH_HOME and never pass user configuration to the profile.
  */
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { access, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { createMarketHost, listen, close } from './market-host.mjs';
 import { parseMarketIndex, marketInstallTarget } from '@deepseek-ai/dsh-plugin-market-index';
-import { authenticateWeb, redactWebAuth } from '../integration/web-auth.mjs';
+import { redactWebAuth } from '../integration/web-auth.mjs';
 import { harnessVersion, resolveCliInstallation } from '../integration/harness-baseline.mjs';
 
 const root = process.cwd();
@@ -21,49 +21,7 @@ const home = await mkdtemp(resolve(tmpdir(), 'graph-horses-market-'));
 const env = { ...process.env, DSH_HOME: home, WORKFORCE_HOME: home, DSH_TELEMETRY_DISABLED: '1' };
 // A new profile alone would still share pnpm's cached files with other tests.
 env.pnpm_config_store_dir = env.npm_config_store_dir = resolve(home, 'package-store');
-const experimental = '@deepseek-ai/dsh-experimental-plugin-market-bundle';
-let child, cookie, log, base;
-const listen = server => new Promise((done, reject) => {
-  server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => done(server.address().port));
-});
-const close = server => new Promise(done => server.close(done));
-async function stop() {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  const exited = new Promise(done => child.once('exit', done));
-  child.kill('SIGTERM');
-  await exited;
-}
-async function start() {
-  await stop();
-  const server = createServer();
-  const port = await listen(server);
-  await close(server);
-  base = `http://127.0.0.1:${port}`;
-  log = '';
-  child = spawn(process.execPath, [installation.entry, '--profile', 'web', '--port', String(port), '--no-open'],
-    { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log = (log + chunk).slice(-40000); });
-  for (let attempt = 0; attempt < 600; attempt++) {
-    assert.equal(child.exitCode, null, redactWebAuth(log));
-    const auth = await authenticateWeb(log, base).catch(() => undefined);
-    if (auth) { cookie = auth.cookie; return; }
-    await delay(250);
-  }
-  throw Error('No authenticated Web endpoint. ' + redactWebAuth(log));
-}
-async function rpc(method, args = {}) {
-  const response = await fetch(`${base}/api/${method}`, {
-    method: 'POST', headers: { Cookie: cookie, Origin: base, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method, payload: { args } }),
-    signal: AbortSignal.timeout(600_000),
-  });
-  const body = await response.text();
-  assert.ok(response.ok, method + ' ' + response.status + ' ' + redactWebAuth(body.slice(0, 1200)));
-  const { result } = JSON.parse(body);
-  assert.ok(result?.ok, method + ' ' + redactWebAuth(body.slice(0, 1200)));
-  return result.value;
-}
+const { start, stop, rpc, enableMarket, stateResponse } = createMarketHost(installation, home, env);
 const digest = (value, algorithm = 'sha256', encoding = 'hex') => createHash(algorithm).update(value).digest(encoding);
 const checks = [];
 async function comparePayload(expectedRoot, actualRoot) {
@@ -119,6 +77,9 @@ try {
     registry = `http://127.0.0.1:${await listen(listing)}/`;
     // pnpm also verifies the lockfile when removing a bundle. Keep that lookup
     // on the same isolated registry used by installation for the entire profile.
+    // Node passes only the first spelling of case-insensitive Windows keys to
+    // children. Keep a pre-existing uppercase value from shadowing this fixture.
+    for (const key of Object.keys(env)) if (/^(?:p?npm)_config_registry$/i.test(key)) delete env[key];
     env.npm_config_registry = registry;
     env.pnpm_config_registry = registry;
     index = JSON.stringify({ format: 1, title: 'Isolated npm acceptance', plugins: [{ name: pkg.name,
@@ -130,11 +91,7 @@ try {
   const version = plugin.versions.find(item => item.version === pkg.version);
   assert.equal(version.engines.dsh, harnessVersion);
   const target = marketInstallTarget(pkg.name, version);
-  await start();
-  const bundles = await rpc('pluginManager/listBundles', { options: { names: [experimental] } });
-  assert.equal(bundles[0]?.name, experimental);
-  await rpc('pluginManager/setBundleEnabled', { name: experimental, enabled: true });
-  await start();
+  await enableMarket();
   await rpc('pluginMarket/setIndexes', { urls: [url] });
   const query = { sort: { kind: 'index' }, offset: 0, limit: 50, refresh: true };
   const result = await rpc('pluginMarket/search', { url, query });
@@ -143,6 +100,11 @@ try {
   assert.equal(found.installation.status, 'not-installed');
   const recommended = found.versions.find(item => item.version === pkg.version);
   assert.equal(recommended.compatibility.compatible, true);
+  for (const release of plugin.versions) {
+    if (release.engines?.dsh && release.engines.dsh !== harnessVersion) {
+      assert.equal(found.versions.find(row => row.version === release.version)?.compatibility.compatible, false);
+    }
+  }
   assert.deepEqual(recommended.install, target);
   checks.push('official market recommends the expected compatible bundle and exact install target');
   console.log('Compatible', target.spec);
@@ -195,7 +157,7 @@ try {
   assert.match(JSON.stringify(detail), /Graph Horses/);
   assert.ok(JSON.stringify(detail).includes(harnessVersion), 'localized detail must identify its exact DSH build');
   checks.push('the installed bundle exposes its localized detail document');
-  const state = await fetch(base + '/digital-workers/api/state', { headers: { Cookie: cookie } });
+  const state = await stateResponse();
   assert.equal(state.status, 200);
   assert.equal(state.headers.get('cache-control'), 'no-store');
   assert.ok((await state.json()).templates.length);
@@ -231,7 +193,7 @@ try {
   await start();
   const after = (await rpc('pluginMarket/search', { url, query })).entries.find(item => item.name === pkg.name);
   assert.equal(after.installation.status, 'not-installed');
-  const removed = await fetch(base + '/digital-workers/api/state', { headers: { Cookie: cookie } });
+  const removed = await stateResponse();
   assert.ok(!removed.ok || !removed.headers.get('content-type')?.includes('application/json'));
   await rpc('pluginMarket/setIndexes', { urls: [] });
   assert.deepEqual(await rpc('pluginMarket/listIndexes'), []);

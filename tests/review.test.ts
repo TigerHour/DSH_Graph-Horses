@@ -45,8 +45,10 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }, ada
   const ctx = new Context();
   for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolRegistry, AgentRegistry]) await ctx.plugin(plugin);
   await ctx.plugin(AgentLoop); ctx.llm.registerAdapter(['review'], adapter);
-  ctx.provide('workspaceRegistry', { get: () => ({ sessionIds: [], attachSession: async () => undefined }) } as never);
-  const runtime = new WorkforceRuntime(ctx, store, new Map(), { maxRunMs: 1000 });
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => project.rootPath }, get: () => ({ defaultEnvironmentId: 'env', sessionIds: [], attachSession: async () => undefined }) } as never);
+  // Exercises simultaneous admission and durable writes, not a one-second deadline.
+  // A deadlocked delegation still fails the guard and the outcome assertions below.
+  const runtime = new WorkforceRuntime(ctx, store, new Map(), { maxRunMs: 15_000 });
   t.after(async () => { await runtime.dispose(); await rm(root, { recursive: true, force: true }); });
   return { store, project, employee, runtime };
 }
@@ -91,6 +93,8 @@ test('simultaneously busy employees cannot form a cross-task synchronous delegat
   const second = await f.runtime.start({ projectId: f.project.id, employeeId: employeeB, request: 'ROOT_B' });
   const result = await Promise.all([f.runtime.wait(first.id), f.runtime.wait(second.id)]);
   assert.ok(result.every(run => run.status === 'awaiting-review'), JSON.stringify(result.map(run => ({ status: run.status, error: run.error }))));
+  assert.equal(started, 2, 'both root requests must reach the barrier');
+  assert.ok((turns.get('a') ?? 0) >= 2 && (turns.get('b') ?? 0) >= 2, 'both employees must recover from a rejected delegation');
   assert.equal(f.store.snapshot().runs.length, 2, '忙碌的委派目标应直接拒绝，不能创建相互等待的排队子任务');
 });
 

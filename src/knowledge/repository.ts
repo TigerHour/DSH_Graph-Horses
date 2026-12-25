@@ -164,7 +164,7 @@ export class KnowledgeRepository {
   }
 
   /** Reject links in every managed component, including final files, before IO. */
-  private async safe(path: string): Promise<void> {
+  private async safe(path: string): Promise<{ directoryReady: boolean }> {
     const rel = relative(this.rootPath, path);
     check(rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel)), 'Invalid knowledge path');
     // The derived root lives immediately below the plugin's `knowledge` namespace.
@@ -177,6 +177,9 @@ export class KnowledgeRepository {
         check(info.isDirectory(), 'Knowledge parent path must be a directory');
       } catch (error) { if (!missing(error)) throw error; }
     }
+    // Only reuse metadata from this traversal. A later call must detect replaced directories
+    // and changed permissions, including changes to an intermediate directory.
+    let directoryReady = true;
     let current = this.rootPath;
     for (const part of ['', ...(rel ? rel.split(sep) : [])]) {
       if (part) current = join(current, part);
@@ -185,12 +188,16 @@ export class KnowledgeRepository {
         check(!info.isSymbolicLink(), 'Symbolic links are forbidden in knowledge paths');
         check(!info.isFile() || info.nlink === 1, 'Hard links are forbidden in knowledge paths');
         if (current !== path) check(info.isDirectory(), 'Knowledge parent path must be a directory');
-      } catch (error) { if (missing(error)) return; throw error; }
+        // Windows chmod only changes the write attribute.
+        const modeReady = process.platform === 'win32' ? (info.mode & 0o200) !== 0 : (info.mode & 0o7777) === 0o700;
+        directoryReady &&= info.isDirectory() && modeReady;
+      } catch (error) { if (missing(error)) return { directoryReady: false }; throw error; }
     }
+    return { directoryReady };
   }
 
   private async directory(path: string): Promise<void> {
-    await this.safe(path);
+    if ((await this.safe(path)).directoryReady) return;
     await mkdir(path, { recursive: true, mode: 0o700 });
     // A concurrent initializer can create the same directory; validate again before using it.
     await this.safe(path);
@@ -234,10 +241,12 @@ export class KnowledgeRepository {
   private async root(): Promise<void> {
     const previous = roots.get(this.rootPath) ?? Promise.resolve();
     const current = previous.catch(() => undefined).then(async () => {
-      await this.safe(this.rootPath);
-      await mkdir(this.rootPath, { recursive: true, mode: 0o700 });
-      await this.safe(this.rootPath);
-      check((await lstat(this.rootPath)).isDirectory(), 'Knowledge root must be a directory');
+      const { directoryReady } = await this.safe(this.rootPath);
+      if (!directoryReady) {
+        await mkdir(this.rootPath, { recursive: true, mode: 0o700 });
+        await this.safe(this.rootPath);
+        check((await lstat(this.rootPath)).isDirectory(), 'Knowledge root must be a directory');
+      }
       const ownerPath = join(this.rootPath, '.owner.json');
       const expected = { plugin: PLUGIN, schemaVersion: 1, rootPath: this.rootPath };
       const owner = await this.json<typeof expected>(ownerPath);
@@ -246,7 +255,7 @@ export class KnowledgeRepository {
         check((await readdir(this.rootPath)).length === 0, 'Cannot claim a nonempty knowledge root without plugin ownership');
         await this.write(ownerPath, expected);
       }
-      await chmod(this.rootPath, 0o700);
+      if (!directoryReady) await chmod(this.rootPath, 0o700);
     });
     roots.set(this.rootPath, current);
     try { await current; }

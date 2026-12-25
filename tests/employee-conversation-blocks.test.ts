@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { handoffSessionIds } from '../src/domain/conversation-session.js';
+import { readHandoffSessions } from '../src/client/api.js';
 import { createEmployeeConversationBlocks } from '../src/client/employee-conversation-blocks.js';
 
 type Block = { reason: string };
@@ -27,7 +29,8 @@ test('an employee delivery is blocked synchronously before navigation without lo
 
 test('existing standalone work-order history is seeded without binding unrelated sessions or workflow children', () => {
   const f = fixture();
-  f.guard.seed([
+  const ids = handoffSessionIds([
+    { sessionId: 'completed-delivery', status: 'succeeded' },
     { sessionId: 'completed-delivery', status: 'awaiting-review' },
     { sessionId: 'active-delivery', status: 'running' },
     { sessionId: 'child', parentRunId: 'parent', status: 'succeeded' },
@@ -35,6 +38,8 @@ test('existing standalone work-order history is seeded without binding unrelated
     { sessionId: 'task', workTaskId: 'task-id', status: 'failed' },
     { sessionId: 'resident', status: 'running', conversationEmployee: { sessionId: 'resident', mode: 'consult', bindingVersion: 1 } },
   ]);
+  assert.deepEqual(ids, ['completed-delivery', 'active-delivery']);
+  f.guard.seed(ids);
   assert.ok(f.read('completed-delivery')); assert.ok(f.read('active-delivery'));
   for (const id of ['child', 'workflow', 'task', 'resident', 'ordinary-chat']) assert.equal(f.read(id), undefined);
   f.guard.observe('completed-delivery', false); assert.equal(f.read('completed-delivery'), undefined, 'a historical native session is released once Host reports no employee owner');
@@ -53,10 +58,10 @@ test('employee handoff never overwrites or clears another plugin composer block'
 });
 
 test('unloading during asynchronous history restore cannot reinstall composer blocks', async () => {
-  const f = fixture(); let resolve!: (runs: Array<{ sessionId: string; status: 'succeeded' }>) => void;
-  const snapshot = new Promise<Array<{ sessionId: string; status: 'succeeded' }>>(done => { resolve = done; });
+  const f = fixture(); let resolve!: (runs: string[]) => void;
+  const snapshot = new Promise<string[]>(done => { resolve = done; });
   const restoring = f.guard.restore(() => snapshot);
-  f.guard.dispose(); resolve([{ sessionId: 'historical-delivery', status: 'succeeded' }]);
+  f.guard.dispose(); resolve(['historical-delivery']);
   assert.equal(await restoring, false); assert.equal(f.read('historical-delivery'), undefined);
   const g = fixture(); let reject!: (error: Error) => void;
   const failed = g.guard.restore(() => new Promise((_, fail) => { reject = fail; }));
@@ -66,10 +71,38 @@ test('unloading during asynchronous history restore cannot reinstall composer bl
 
 test('a disposed Cordis fiber cannot seed history even before its delayed effect cleanup runs', async () => {
   let active = true; const f = fixture(() => active);
-  let resolve!: (runs: Array<{ sessionId: string; status: 'succeeded' }>) => void;
+  let resolve!: (runs: string[]) => void;
   const pending = f.guard.restore(() => new Promise(done => { resolve = done; }));
-  active = false; resolve([{ sessionId: 'historical-delivery', status: 'succeeded' }]);
+  active = false; resolve(['historical-delivery']);
   assert.equal(await pending, false); assert.equal(f.read('historical-delivery'), undefined);
   f.guard.hold('late'); f.guard.observe('late', true); assert.equal(f.read('late'), undefined);
   f.guard.dispose();
+});
+
+test('handoff startup retries transient reads, rejects bad or unauthorized responses and cancels pending work', async t => {
+  let count = 0, status = 503;
+  const response = async (input: string | URL | Request, init?: RequestInit) => {
+    assert.equal(input, '/digital-workers/api/handoff-sessions');
+    assert.equal(init?.method, 'GET');
+    count++;
+    if (status === 503 && count === 2) return Response.json(['delivery']);
+    if (status === 200) return Response.json([{}]);
+    return new Response('not ready', { status });
+  };
+  t.mock.method(globalThis, 'fetch', response);
+  const controller = new AbortController();
+  assert.deepEqual(await readHandoffSessions(controller.signal), ['delivery']);
+  assert.equal(count, 2);
+  status = 403;
+  await assert.rejects(readHandoffSessions(controller.signal), /403/);
+  assert.equal(count, 3);
+  status = 200;
+  await assert.rejects(readHandoffSessions(controller.signal), /会话状态无效/);
+  assert.equal(count, 4);
+  status = 503;
+  const pending = readHandoffSessions(controller.signal);
+  await new Promise(done => setImmediate(done));
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(count, 5);
 });

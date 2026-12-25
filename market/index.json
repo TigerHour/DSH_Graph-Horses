@@ -65,6 +65,18 @@
       },
       "versions": [
         {
+          "version": "0.4.0",
+          "publishTimestamp": 1798197878,
+          "engines": {
+            "dsh": "0.4.0-alpha.1"
+          },
+          "source": {
+            "type": "git",
+            "url": "https://github.com/TigerHour/DSH_Graph-Horses",
+            "commit": "44e7b12721fb78b50c70211e628a382a6402a359"
+          }
+        },
+        {
           "version": "0.3.0",
           "publishTimestamp": 1797904128,
           "engines": {

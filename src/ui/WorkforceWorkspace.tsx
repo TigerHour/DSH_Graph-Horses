@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkforceState } from '../domain/types.js';
 import type { WorkforceClient } from './client.js';
 import { Icon, type IconName } from './icons.js';
+import { GettingStarted, showOnFirstVisit } from './GettingStarted.js';
 import { WorkforcePanel } from './WorkforcePanel.js';
 import { WorkflowTemplateLibrary } from './WorkflowTemplateLibrary.js';
 import './workforce.css';
@@ -15,24 +16,53 @@ const SECTIONS: Array<{ id: 'horses' | 'teams' | 'workflows'; label: string; ico
 export function WorkforceWorkspace({ client }: WorkforceWorkspaceProps) {
   const { t, errorMessage } = useI18n();
   const previousNavigation = readUiDraft<{ section: 'horses' | 'teams' | 'workflows' }>('workspace-navigation');
+  const [firstVisit] = useState(() => previousNavigation === undefined);
+  const [firstSection, setFirstSection] = useState(true);
   const [state, setState] = useState<WorkforceState>();
   const [section, setSection] = useState<'horses' | 'teams' | 'workflows'>(previousNavigation?.section ?? 'horses');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const dirty = useRef(false);
-  const mounted = useRef(true);
+  const generation = useRef(0);
   const onDirtyChange = useCallback((value: boolean) => { dirty.current = value; }, []);
   const onStateChange = useCallback((value: WorkforceState) => setState(current => current && current.revision > value.revision ? current : value), []);
-  const reload = useCallback(async () => { const next = await client.snapshot(); if (mounted.current) { onStateChange(next); setError(''); } return next; }, [client, onStateChange]);
-  useEffect(() => { mounted.current = true; void reload().catch(error => setError(error instanceof Error ? error.message : String(error))).finally(() => setLoading(false)); return () => { mounted.current = false; }; }, [reload]);
+  const reload = useCallback(async () => {
+    const requested = ++generation.current;
+    const next = await client.snapshot();
+    if (generation.current === requested) { onStateChange(next); setError(''); }
+    return next;
+  }, [client, onStateChange]);
+  const loadPage = useCallback(() => {
+    setLoading(true);
+    setError('');
+    const pending = reload();
+    const requested = generation.current;
+    void pending.catch(cause => {
+      if (generation.current === requested) setError(cause instanceof Error ? cause.message : String(cause));
+    }).finally(() => { if (generation.current === requested) setLoading(false); });
+  }, [reload]);
+  useEffect(() => {
+    loadPage();
+    return () => { ++generation.current; };
+  }, [loadPage]);
   useEffect(() => { writeUiDraft('workspace-navigation', { section }); }, [section]);
   useEffect(() => { const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty.current) { event.preventDefault(); event.returnValue = ''; } }; window.addEventListener('beforeunload', beforeUnload); return () => window.removeEventListener('beforeunload', beforeUnload); }, []);
   const allowLeave = () => !dirty.current || window.confirm(t("当前配置尚未保存，确定放弃修改？"));
   function navigate(action: () => void) { if (!allowLeave()) return; if (dirty.current) discardActiveUiDraft(); dirty.current = false; action(); }
   return <div className="wf-root wf-graph-workspace" data-testid="graph-horses-workspace">
-    <header className="wf-graph-header"><div className="wf-graph-brand"><h1>graph_horses</h1></div></header>
-    <nav className="wf-graph-sections" aria-label={t("资源库")}>{SECTIONS.map(item => <button className={section === item.id ? 'is-active' : ''} aria-current={section === item.id ? 'page' : undefined} key={item.id} onClick={() => { if (section !== item.id) navigate(() => setSection(item.id)); }}><Icon name={item.icon} size={16} />{t(item.label)}<span>{state ? item.id === 'horses' ? state.templates.filter(item => item.status !== 'archived').length : item.id === 'teams' ? state.teams.length : state.workflowTemplates?.length ?? 0 : '—'}</span></button>)}</nav>
-    {error && <div className="wf-banner wf-banner-error" role="alert">{errorMessage(error)}<button className="wf-button" onClick={() => void reload().catch(error => setError(error instanceof Error ? error.message : String(error)))}>{t("重试")}</button></div>}
-    <div className="wf-graph-content">{loading ? <div className="wf-loading" role="status">{t("加载 graph_horses…")}</div> : !state ? <div className="wf-loading"><p>{t("配置读取失败。")}</p><button className="wf-button" onClick={() => void reload().catch(error => setError(error instanceof Error ? error.message : String(error)))}>{t("重新加载")}</button></div> : section === 'workflows' ? <WorkflowTemplateLibrary client={client} state={state} onReload={reload} onDirtyChange={onDirtyChange} /> : <WorkforcePanel key={section} client={client} showHeader={false} templateSection={section} onDirtyChange={onDirtyChange} onStateChange={onStateChange} />}</div>
+    {state && <GettingStarted state={state} initiallyOpen={firstVisit && showOnFirstVisit(state)} />}
+    <nav className="wf-graph-sections" aria-label={t("资源库")}>{SECTIONS.map(item => <button className={section === item.id ? 'is-active' : ''} aria-current={section === item.id ? 'page' : undefined} key={item.id} onClick={() => { if (section !== item.id) navigate(() => { setFirstSection(false); setSection(item.id); }); }}><Icon name={item.icon} size={16} />{t(item.label)}<span>{state ? item.id === 'horses' ? state.templates.filter(item => item.status !== 'archived').length : item.id === 'teams' ? state.teams.length : state.workflowTemplates?.length ?? 0 : '—'}</span></button>)}</nav>
+    <div className="wf-graph-content">
+      {loading ? <div className="wf-loading" role="status">{t('加载 graph_horses…')}</div>
+        : !state ? <div className="wf-loading" role="alert">
+          <p>{t('配置读取失败。')}</p>
+          {error && <p>{errorMessage(error)}</p>}
+          <button type="button" className="wf-button" onClick={loadPage}>{t('重新加载')}</button>
+        </div>
+        : section === 'workflows'
+          ? <WorkflowTemplateLibrary client={client} state={state} onReload={reload} onDirtyChange={onDirtyChange} />
+          : <WorkforcePanel key={section} client={client} initialSnapshot={firstSection ? state : undefined}
+              showHeader={false} templateSection={section} onDirtyChange={onDirtyChange} onStateChange={onStateChange} />}
+    </div>
   </div>;
 }

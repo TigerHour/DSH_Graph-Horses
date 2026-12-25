@@ -15,7 +15,7 @@ assert.ok(process.env.DSH_UPGRADE_FROM_ARCHIVE, 'Provide the previous public plu
 const previous = resolve(process.env.DSH_UPGRADE_FROM_MANIFEST);
 const oldArchive = resolve(process.env.DSH_UPGRADE_FROM_ARCHIVE);
 const oldHash = createHash('sha256').update(await readFile(oldArchive)).digest('hex');
-assert.equal(oldHash, 'ee6b4279787534821aa1ba9b08ecc58aba5bc5e35b73e5600574c69a24034dbc', 'Use the verified 0.3.0 archive');
+assert.equal(oldHash, '09f9d0f0864d458d4dd87908f84edd7fe749516bdd58e3c8b755f1a6c92b58f5', 'Use the verified 0.3.0 archive');
 const current = await resolveCliInstallation(root);
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const archive = resolve(process.argv[2] || `artifacts/dsh-plugin-composable-workforce-${pkg.version}.tgz`);
@@ -26,8 +26,8 @@ const checks = [];
 const installation = resolve(home, 'profiles/web/node_modules', pkg.name);
 async function inspectBundle(expectedDsh) {
   const installed = JSON.parse(await readFile(resolve(installation, 'package.json'), 'utf8'));
-  assert.equal(installed.version, '0.3.0');
-  assert.equal(installed.engines.dsh, expectedDsh, 'a same-version upgrade must replace the old DSH build');
+  assert.equal(installed.version, expectedDsh === harnessVersion ? pkg.version : '0.3.0');
+  assert.equal(installed.engines.dsh, expectedDsh, 'an upgrade must replace the old DSH build');
   return createHash('sha256').update(await readFile(resolve(installation, installed.main))).digest('hex');
 }
 let child;
@@ -59,10 +59,10 @@ async function start(manifest) {
   throw Error('Previous or upgraded host did not serve the authenticated state route. ' + redactWebAuth(log));
 }
 try {
-  assert.equal(JSON.parse(await readFile(previous, 'utf8')).version, '0.3.0-rc.2');
+  assert.equal(JSON.parse(await readFile(previous, 'utf8')).version, '0.3.0-rc.4');
   const args = ['--config.auto-install-peers=false', '--config.strict-peer-dependencies=false', '--ignore-scripts'];
   await cli(previous, 'plugin', '--profile', 'web', 'add', oldArchive, ...args);
-  const previousEntry = await inspectBundle('0.3.0-rc.2');
+  const previousEntry = await inspectBundle('0.3.0-rc.4');
   let connection = await start(previous);
   const template = connection.state.templates[0], modules = structuredClone(template.modules);
   modules.responsibilities.mission = 'UPGRADE_PRESERVED_CUSTOM_MISSION';
@@ -80,7 +80,7 @@ try {
   const currentEntry = await inspectBundle(harnessVersion);
   assert.notEqual(currentEntry, previousEntry);
   assert.equal(currentEntry, createHash('sha256').update(await readFile(resolve(root, pkg.main))).digest('hex'));
-  checks.push('official same-version upgrade replaces the rc.2 build with the verified current entry without rewriting user state');
+  checks.push('official cross-version upgrade replaces the rc.4 build with the verified current entry without rewriting user state');
   connection = await start(current.manifest);
   const saved = connection.state.templates.find(item => item.id === template.id);
   assert.equal(saved.name, 'UPGRADE_CUSTOM_ROLE');
@@ -97,7 +97,7 @@ try {
   assert.ok(result.ok); assert.equal((await result.json()).result.ok, true);
   checks.push('native session-list RPC remains functional after upgrade');
   await stop();
-  const report = { archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), previousArchiveSha256: oldHash, previousEntry, currentEntry, from: { plugin: '0.3.0', dsh: '0.3.0-rc.2' }, to: { plugin: pkg.version, dsh: harnessVersion }, checks };
+  const report = { archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), previousArchiveSha256: oldHash, previousEntry, currentEntry, from: { plugin: '0.3.0', dsh: '0.3.0-rc.4' }, to: { plugin: pkg.version, dsh: harnessVersion }, checks };
   const output = resolve(root, `artifacts/compatibility-${harnessVersion}/upgrade`); await mkdir(output, { recursive: true });
   await writeFile(resolve(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));

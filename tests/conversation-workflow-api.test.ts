@@ -103,8 +103,8 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, options: { l
       workflowVersion: definition.version!, requestId: 'paused-chat-flow-fixture', request: '旧流程仅允许取消' });
     await repository.control({ projectId: project.id, id: flow.id, commandId: 'pause-before-fixture-start', expectedVersion: flow.version, action: 'pause' });
   }
-  let workspaces = [{ id: project.id, title: project.name, path: project.rootPath, sessionIds: [...new Set(['chat-a', 'chat-b', ...history.map(run => run.sessionId!)])] },
-    { id: other.id, title: other.name, path: other.rootPath, sessionIds: ['foreign-chat'] }];
+  let workspaces = [{ id: project.id, title: project.name, defaultEnvironmentId: 'project-env', sessionIds: [...new Set(['chat-a', 'chat-b', ...history.map(run => run.sessionId!)])] },
+    { id: other.id, title: other.name, defaultEnvironmentId: 'other-env', sessionIds: ['foreign-chat'] }];
   const runningSessions = new Set<string>();
   const queuedIdleSessions = new Map<string, 'nextTurn' | 'nextStep'>();
   const approvalNotices = new Set<string>();
@@ -116,7 +116,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, options: { l
   const address = server.address(); assert.ok(address && typeof address !== 'string'); const origin = `http://127.0.0.1:${address.port}`;
   const ctx = new Context();
   ctx.provide('webServer', { port: address.port, register(route: { handler: typeof handler }) { handler = route.handler; return () => { handler = undefined; }; } } as never);
-  ctx.provide('workspaceRegistry', { list: () => workspaces, get: (id: string) => workspaces.find(entry => entry.id === id) } as never);
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: (id: string) => id === 'other-env' ? other.rootPath : project.rootPath }, list: () => workspaces, get: (id: string) => workspaces.find(entry => entry.id === id) } as never);
   ctx.provide('agents', { get: (id: string) => runningSessions.has(id) ? { status: 'running' }
     : queuedIdleSessions.has(id) ? { status: 'idle', inbox: { nextTurn: queuedIdleSessions.get(id) === 'nextTurn' ? ['queued-input'] : [], nextStep: queuedIdleSessions.get(id) === 'nextStep' ? ['queued-input'] : [] } }
       : approvalNotices.has(id) ? { status: 'idle', inbox: { nextTurn: [], nextStep: [approvalNotice] } }
@@ -223,6 +223,27 @@ test('Chat directory excludes workflow service even with a retained default whil
   const scope = await fetch(`${f.origin}/digital-workers/api/session-project?sessionId=chat-a`);
   assert.equal(scope.status, 200);
   assert.deepEqual(await scope.json(), { projectId: f.project.id, standaloneOnly: true });
+  const roster = async (id: string) => {
+    const response = await fetch(`${f.origin}/digital-workers/api/mention-roster?sessionId=${id}`);
+    assert.equal(response.status, 200);
+    return await response.json() as Array<Record<string, unknown>>;
+  };
+  const chatRows = await roster('chat-a');
+  assert.ok(chatRows.some(row => row.kind === 'template'));
+  const columns = ['alias', 'description', 'id', 'kind', 'name', 'projectId', 'standaloneOnly', 'templateName', 'value'];
+  for (const row of chatRows) {
+    assert.deepEqual(Object.keys(row).sort(), columns, 'the menu should never contain role modules, task history or knowledge');
+    assert.equal(row.projectId, f.project.id);
+    assert.equal(row.standaloneOnly, true);
+    assert.ok(Object.values(row).every(value => ['string', 'boolean'].includes(typeof value)));
+  }
+  for (const row of await roster('foreign-chat')) {
+    assert.equal(row.projectId, f.other.id);
+    assert.equal(row.standaloneOnly, false);
+    assert.equal(row.kind, 'employee');
+  }
+  assert.deepEqual(await roster('unknown-chat'), []);
+  assert.notEqual((await fetch(`${f.origin}/digital-workers/api/mention-roster`)).status, 200);
   const foreignScope = await fetch(`${f.origin}/digital-workers/api/session-project?sessionId=foreign-chat`);
   assert.deepEqual(await foreignScope.json(), { projectId: f.other.id }, 'Chat policy cannot leak into another workspace');
   const missingScope = await fetch(`${f.origin}/digital-workers/api/session-project?sessionId=unknown-chat`);
@@ -231,6 +252,7 @@ test('Chat directory excludes workflow service even with a retained default whil
   f.duplicateSession();
   assert.notEqual((await f.view('chat-a')).status, 200, 'ambiguous membership still fails closed instead of being treated as Chat');
   assert.notEqual((await fetch(`${f.origin}/digital-workers/api/session-project?sessionId=chat-a`)).status, 200);
+  assert.notEqual((await fetch(`${f.origin}/digital-workers/api/mention-roster?sessionId=chat-a`)).status, 200);
   assert.equal(await readFile(f.file, 'utf8'), before);
 });
 
@@ -515,7 +537,13 @@ test('a legacy root Agent still executing cannot switch workflow even though its
 
 test('generated children and structured workflow/work-task deliveries remain excluded after they stop', async t => {
   const f = await fixture(t, { legacyHistory: true }); const before = await readFile(f.file, 'utf8');
+  const handoffs = await fetch(`${f.origin}/digital-workers/api/handoff-sessions`);
+  assert.equal(handoffs.status, 200);
+  assert.deepEqual((await handoffs.json() as string[]).sort(), ['chat-a', 'legacy-cancelled', 'legacy-failed', 'legacy-parent', 'legacy-succeeded']);
   for (const sessionId of ['legacy-child', 'legacy-structured-workflow', 'legacy-structured-task']) {
+    const roster = await fetch(`${f.origin}/digital-workers/api/mention-roster?sessionId=${sessionId}`);
+    assert.equal(roster.status, 200);
+    assert.deepEqual(await roster.json(), [], 'generated deliveries must not dispatch @ commands');
     const excluded = await f.view(sessionId);
     assert.equal(excluded.status, 200, excluded.body.error); assert.equal(excluded.body.projectId, null, sessionId); assert.deepEqual(excluded.body.choices, []);
     assert.notEqual((await f.select(sessionId)).status, 200, sessionId);

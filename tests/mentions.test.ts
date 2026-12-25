@@ -1,6 +1,7 @@
+import { employeeAliases, mentionRoster } from '../src/domain/mention-roster.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createEmployeeMentionSource, employeeAliases } from '../src/client/mentions.js';
+import { createEmployeeMentionSource } from '../src/client/mentions.js';
 import type { ProjectEmployee, WorkforceState } from '../src/domain/types.js';
 
 const alice={id:'employee-1',version:1,name:'架构师',projectId:'project-a',templateName:'技术负责人',status:'active',modules:{responsibilities:{mission:'设计架构',duties:[],boundaries:[]},capabilities:{skills:[],tools:[]}}} as ProjectEmployee;
@@ -8,7 +9,7 @@ const bob={...alice,id:'employee-2',projectId:'project-b'};
 const state={employees:[alice,bob]} as WorkforceState;
 
 test('@ roster only exposes active employees in the selected project',async()=>{
-  const source=createEmployeeMentionSource({snapshot:async()=>state,projectForSession:async()=> 'project-a',run:async()=>{throw new Error('must not run while listing')},onStarted:()=>{}});
+  const source=createEmployeeMentionSource({roster:async()=>mentionRoster(state, 'project-a', false),run:async()=>{throw new Error('must not run while listing')},onStarted:()=>{}});
   const candidates=await source.candidates({sessionId:'s' as never},{query:'',position:'leading',signal:new AbortController().signal});
   assert.equal(candidates.length,1);assert.equal(candidates[0]?.value,alice.id);
   assert.equal(candidates[0]?.section, '项目数字员工');
@@ -18,7 +19,7 @@ test('@ roster only exposes active employees in the selected project',async()=>{
 
 test('@ pick captures instance identity and preserves failed submissions',async()=>{
   let submitted:unknown;
-  const source=createEmployeeMentionSource({snapshot:async()=>state,projectForSession:async()=> 'project-a',run:async(input)=>{submitted=input;throw new Error('模型未配置')},onStarted:()=>{assert.fail('failed runs must not navigate')}});
+  const source=createEmployeeMentionSource({roster:async()=>mentionRoster(state, 'project-a', false),run:async(input)=>{submitted=input;throw new Error('模型未配置')},onStarted:()=>{assert.fail('failed runs must not navigate')}});
   const result=await source.matchEnter!({sessionId:'s' as never},'@架构师 设计模块',new AbortController().signal,{attachments:0});
   assert.ok(result&&typeof result==='object'&&'claim' in result);
   const outcome=await result.claim.submit('设计模块',{} as never,[]);
@@ -29,14 +30,14 @@ test('@ pick captures instance identity and preserves failed submissions',async(
 test('duplicate employee names get independent aliases and attachment payloads are not dropped',async()=>{
   const duplicate={...alice,id:'another-2'};
   assert.equal(employeeAliases([alice,duplicate]).size,2);
-  const source=createEmployeeMentionSource({snapshot:async()=>state,projectForSession:async()=> 'project-a',run:async()=>{throw new Error('unused')},onStarted:()=>{}});
+  const source=createEmployeeMentionSource({roster:async()=>mentionRoster(state, 'project-a', false),run:async()=>{throw new Error('unused')},onStarted:()=>{}});
   await assert.rejects(source.matchEnter!({sessionId:'s' as never},'@架构师 看图',new AbortController().signal,{attachments:1}),/暂不支持附件/);
 });
 
 
 test('a picked employee command rejects attachments before dispatch',async()=>{
   let calls=0;
-  const source=createEmployeeMentionSource({snapshot:async()=>state,projectForSession:async()=> 'project-a',run:async()=>{calls++;throw new Error('must not dispatch')},onStarted:()=>{}});
+  const source=createEmployeeMentionSource({roster:async()=>mentionRoster(state, 'project-a', false),run:async()=>{calls++;throw new Error('must not dispatch')},onStarted:()=>{}});
   const candidates=await source.candidates({sessionId:'s' as never},{query:'',position:'leading',signal:new AbortController().signal});
   const picked=source.onPick!({session:{sessionId:'s' as never},position:'leading',candidate:candidates[0]} as never);
   assert.ok(picked&&typeof picked==='object'&&'claim' in picked);
@@ -57,7 +58,7 @@ test('Chat names use the shared roster and selecting a reference creates no resi
   const employee = { ...alice, id: 'chat-product', projectId: 'chat', templateId: 'role-product', name: '产品负责人' };
   const snapshot = { employees: [employee], templates: [template('role-product', '产品负责人'), template('role-new', '测试负责人')] } as unknown as WorkforceState;
   const original = structuredClone(snapshot), issued: unknown[] = [];
-  const source = createEmployeeMentionSource({ snapshot: async () => snapshot, projectForSession: async () => ({ projectId: 'chat', standaloneOnly: true }),
+  const source = createEmployeeMentionSource({ roster: async () => mentionRoster(snapshot, 'chat', true),
     run: async () => { assert.fail('Chat must use native send'); }, onStarted: () => assert.fail('Chat must not navigate'),
     issueMentionTicket: async input => { issued.push(input); return { marker: ticketMarker }; },
   });
@@ -78,7 +79,7 @@ test('Chat names use the shared roster and selecting a reference creates no resi
 test('fresh Chat lists ready templates and defers temporary admission to the native user turn', async () => {
   const snapshot = { employees: [], templates: [template('role-a', '产品负责人'), template('draft', '草稿', 'draft'), template('old', '归档', 'archived')] } as unknown as WorkforceState;
   const issued: unknown[] = [];
-  const source = createEmployeeMentionSource({ snapshot: async () => snapshot, projectForSession: async () => ({ projectId: 'chat', standaloneOnly: true }),
+  const source = createEmployeeMentionSource({ roster: async () => mentionRoster(snapshot, 'chat', true),
     run: async () => assert.fail('no separate work order'), onStarted: () => assert.fail('no navigation'), issueMentionTicket: async input => { issued.push(input); return { marker: ticketMarker }; },
   });
   const candidates = await source.candidates({ sessionId: 'chat' as never }, { query: '', position: 'leading', signal: new AbortController().signal });
@@ -94,7 +95,7 @@ test('Chat roster excludes team members and paused instances without silently cr
   const snapshot = { employees: [standalone, { ...standalone, id: 'chat-team', templateId: 'role-team', teamInstanceId: 'legacy-team' },
     { ...standalone, id: 'chat-managed', templateId: 'role-managed', managerId: 'chat-product' },
     { ...standalone, id: 'chat-paused', templateId: 'role-paused', status: 'paused' }, bob], templates: [template('role-product', '产品负责人'), template('role-team', '开发人员'), template('role-paused', '暂停岗位'), template('role-new', '测试负责人')] } as unknown as WorkforceState;
-  const source = createEmployeeMentionSource({ snapshot: async () => snapshot, projectForSession: async () => ({ projectId: 'chat', standaloneOnly: true }), run: async () => assert.fail('not submitted'), onStarted() {} });
+  const source = createEmployeeMentionSource({ roster: async () => mentionRoster(snapshot, 'chat', true), run: async () => assert.fail('not submitted'), onStarted() {} });
   const candidates = await source.candidates({ sessionId: 's' as never }, { query: '', position: 'leading', signal: new AbortController().signal });
   assert.deepEqual(candidates.map(item => item.value), ['employee:chat-product', 'template:role-team', 'template:role-new']);
 });
@@ -103,7 +104,7 @@ test('same-name Chat instances and templates retain separate reference identitie
   const employee = { ...alice, id: 'shared-id', projectId: 'chat', name: '顾问', templateId: 'old-template' };
   const snapshot = { employees: [employee], templates: [template('shared-id', '顾问')] } as unknown as WorkforceState;
   const issued: unknown[] = [];
-  const source = createEmployeeMentionSource({ snapshot: async () => snapshot, projectForSession: async () => ({ projectId: 'chat', standaloneOnly: true }), run: async () => assert.fail('not a work order'), onStarted() {}, issueMentionTicket: async input => { issued.push(input); return { marker: ticketMarker }; } });
+  const source = createEmployeeMentionSource({ roster: async () => mentionRoster(snapshot, 'chat', true), run: async () => assert.fail('not a work order'), onStarted() {}, issueMentionTicket: async input => { issued.push(input); return { marker: ticketMarker }; } });
   const candidates = await source.candidates({ sessionId: 's' as never }, { query: '顾问', position: 'leading', signal: new AbortController().signal });
   assert.equal(new Set(candidates.map(item => item.name)).size, 2);
   for (const candidate of candidates) {
@@ -114,7 +115,61 @@ test('same-name Chat instances and templates retain separate reference identitie
 });
 
 test('Chat plain typed mentions never claim or reject the native attachment envelope', async () => {
-  const source = createEmployeeMentionSource({ snapshot: async () => ({ employees: [], templates: [template('role-a', '产品负责人')] } as unknown as WorkforceState), projectForSession: async () => ({ projectId: 'chat', standaloneOnly: true }), run: async () => assert.fail('must not run'), onStarted() {} });
+  const source = createEmployeeMentionSource({ roster: async () => mentionRoster(({ employees: [], templates: [template('role-a', '产品负责人')] } as unknown as WorkforceState), 'chat', true), run: async () => assert.fail('must not run'), onStarted() {} });
   for (const [line, attachments] of [['@产品负责人 看图', 1], ['@产品负责人', 0]] as const)
     assert.equal(await source.matchEnter!({ sessionId: 's' as never }, line, new AbortController().signal, { attachments }), undefined);
+});
+
+test('the roster does not export employee settings and disambiguates matching suffixes', () => {
+  const roster = mentionRoster({ ...state, employees: [alice, { ...alice, id: 'another-' + alice.id }] }, 'project-a', false);
+  assert.equal(roster.length, 2);
+  assert.equal(new Set(roster.map(item => item.alias)).size, 2);
+  assert.ok(roster.every(item => !('modules' in item) && !('runs' in item) && !('permissions' in item)));
+});
+
+test('late, failed and cancelled candidate requests never replace a newer selection', async () => {
+  type Resolve = (rows: ReturnType<typeof mentionRoster>) => void;
+  const requests: Resolve[] = [];
+  const source = createEmployeeMentionSource({
+    roster: async (_id, signal) => new Promise((resolve, reject) => {
+      requests.push(resolve);
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }),
+    run: async () => assert.fail('no task'), onStarted: () => assert.fail('no navigation'),
+  });
+  const session = { sessionId: 's' as never };
+  const candidate = (controller = new AbortController()) => source.candidates(session, { query: '', position: 'leading', signal: controller.signal });
+  const controller = new AbortController();
+  const stale = candidate(), cancelled = candidate(controller), latest = candidate();
+  controller.abort();
+  requests[2]!(mentionRoster(state, 'project-a', false));
+  const [current] = await latest;
+  requests[0]!(mentionRoster(state, 'project-b', false));
+  assert.deepEqual(await stale, []);
+  assert.deepEqual(await cancelled, []);
+  assert.equal(current?.value, alice.id);
+  const pick = source.onPick({ session, position: 'leading', candidate: current } as never);
+  assert.ok(pick && typeof pick === 'object' && 'claim' in pick);
+});
+
+test('a concurrent lookup cannot divert an explicitly submitted employee command to the native sink', async () => {
+  let resume!: () => void;
+  const gate = new Promise<void>(done => { resume = done; });
+  let request = 0;
+  const source = createEmployeeMentionSource({
+    async roster() {
+      if (++request > 1) return mentionRoster(state, 'project-b', false);
+      await gate; return mentionRoster(state, 'project-a', false);
+    },
+    run: async () => assert.fail('not submitted'), onStarted: () => assert.fail('no navigation'),
+  });
+  const session = { sessionId: 's' as never };
+  const signal = new AbortController().signal;
+  const pending = source.matchEnter!(session, '@架构师 评审方案', signal, { attachments: 0 });
+  const [current] = await source.candidates(session, { query: '', position: 'leading', signal });
+  resume();
+  const match = await pending;
+  assert.ok(match && typeof match === 'object' && 'claim' in match);
+  assert.equal(current?.value, bob.id);
+  assert.ok(source.onPick({ session, position: 'leading', candidate: current } as never));
 });

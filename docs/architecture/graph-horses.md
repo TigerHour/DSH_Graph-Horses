@@ -41,7 +41,7 @@ flowchart LR
 
 `model.mode: "inherit"` 表示跟随 DSH 当前默认模型。界面通过官方 `modelController.catalog().default` 显示默认选中项，执行时从该公开接口读取 provider、model 和可选 reasoningEffort。手选模型保存为 `override`，其配置不被 DSH 默认值覆盖。运行不继承来源会话或项目模型；默认模型不可用时明确失败，不选择目录中的任意首项。既有记录无需批量改写。
 
-DSH `0.3.0-rc.4` 将模型目录放在 [Model Controller](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/api/settings-controller/src/models.ts)。插件声明 `@deepseek-ai/dsh-api-settings-controller` peer 并注入 `modelController`。读取只返回选择模型需要的字段，不包含凭据，不创建会话或发起推理。
+DSH `0.4.0-alpha.1` 将模型目录放在 [Model Controller](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-alpha.1/packages/api/settings-controller/src/models.ts)。插件声明 `@deepseek-ai/dsh-api-settings-controller` peer 并注入 `modelController`。读取只返回选择模型需要的字段，不包含凭据，不创建会话或发起推理。
 
 ## 选择 JSON 的理由
 

@@ -39,7 +39,7 @@ import { registerConversationWorkflowRuntime } from './conversation-workflow-run
 import { isLegacyStandaloneRun } from '../domain/conversation-session.js';
 import { isConversationAgentBusy } from './conversation-activity.js';
 import { requireConversationWorkflowReview, resolveConversationWorkflowDetails, type ConversationWorkflowReviewInput } from '../domain/conversation-workflow-details.js';
-import { conversationWorkflowsEnabled } from './workspace-policy.js';
+import { conversationWorkflowsEnabled, createProjectSync } from './workspace-policy.js';
 import { admitTemporaryConversationEmployee, assertNoAdditionalTemporaryEmployeeMention, conversationEmployeeChoices, employeeInfoCard, hasTemporaryEmployeeMentionMarker, parseTemporaryEmployeeMentionMarker, resolveConversationEmployee, resolveEmployeeInfo, resolveTemporaryEmployeeMention, type AdmitTemporaryConversationEmployeeInput, type ConversationEmployeeView, type SelectConversationEmployeeInput, type ClearConversationEmployeeInput } from '../domain/conversation-employee.js';
 
 export const name = 'composable-workforce';
@@ -160,16 +160,11 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   const workflows = new WorkflowRepository(store);
   const workflowEngine = new WorkflowEngine(workflows, runtime, error => ctx.logger.error(error), projectId => {
     const workspace = ctx.workspaceRegistry.list().find(item => item.id === projectId);
-    return Boolean(workspace && conversationWorkflowsEnabled(workspace));
+    return Boolean(workspace && conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments));
   });
   const work = new WorkService(store);
   const workEngine = new WorkEngine(work, runtime, error => ctx.logger.error(error));
-  // Historical standalone roots are ordinary project conversations again. Only
-  // an active standalone attempt or an executor-owned child/task/flow remains a
-  // delivery session; an old root record must not hide the selector forever.
-  const isDeliverySession = (sessionId: string) => store.snapshot().runs.some(run => run.sessionId === sessionId
-    && (run.parentRunId || run.workflow || run.workTaskId
-      || (isLegacyStandaloneRun(run) && ['queued', 'running', 'blocked'].includes(run.status))));
+  const isDeliverySession = (sessionId: string) => store.isDeliverySession(sessionId);
   const workspaceForSession = (sessionId: string) => {
     const matches = ctx.workspaceRegistry.list().filter(item => item.sessionIds.includes(SessionId(sessionId)));
     if (matches.length > 1) throw new Error('对话的项目归属不唯一，请先检查原生工作区');
@@ -181,7 +176,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   };
   const isTemporaryEmployeeRequest = (sessionId: string, requestText: string) => {
     const workspace = workspaceForSession(sessionId);
-    if (!workspace || conversationWorkflowsEnabled(workspace)) return false;
+    if (!workspace || conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) return false;
     if (mentionTickets.has(sessionId, requestText)) return true;
     try { return Boolean(resolveTemporaryEmployeeMention(store.snapshot(), workspace.id, requestText)); }
     catch { return true; } // Known paused, invalid, or ambiguous roles must fail explicitly in prepare.
@@ -199,7 +194,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
       let configured;
       let consult = false;
       let toolNames = employeeToolNames;
-      if (conversationWorkflowsEnabled(workspace)) {
+      if (conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) {
         const view = resolveConversationWorkflow(state, workspace.id, agent.id);
         if (!view.instanceId) return undefined;
         if (view.unavailableReason || !view.owner) throw new Error(view.unavailableReason ?? '请先选择当前流程负责人');
@@ -233,7 +228,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     ownsPendingTurn: (agent, requestText) => {
       const workspace = workspaceForSession(agent.id);
       if (!workspace) return false;
-      return conversationWorkflowsEnabled(workspace)
+      return conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)
         ? Boolean(resolveConversationWorkflow(store.snapshot(), workspace.id, agent.id).instanceId)
         : Boolean(resolveConversationEmployee(store.snapshot(), workspace.id, agent.id).conversationEmployee || (requestText && isTemporaryEmployeeRequest(agent.id, requestText)));
     },
@@ -242,7 +237,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
       await syncProjects();
       const workspace = workspaceForSession(agent.id);
       if (!workspace) return undefined;
-      if (!conversationWorkflowsEnabled(workspace)) {
+      if (!conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) {
         const userRequests = context?.userMessages.filter(message => message.source.kind === 'user').map(message => message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n\n')) ?? [requestText];
         const temporaryIndexes = userRequests.flatMap((text, index) => isTemporaryEmployeeRequest(agent.id, text) ? [index] : []);
         if (temporaryIndexes.length > 1) throw new Error('一轮对话只能临时调用一位员工，请分轮发送');
@@ -293,20 +288,14 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   // An interrupted external write is not replayed automatically after a process restart.
   for (const run of store.snapshot().runs) if (!run.workflow && !run.workTaskId && (run.status === 'queued' || run.status === 'running')) await store.updateRun(run.id, { status: 'failed', error: '上次宿主运行中断；请检查交付文件后重新提交任务', finishedAt: new Date().toISOString() });
 
-  const syncProjects = async (): Promise<void> => {
-    const projects = new Map(store.listProjects().map(project => [project.id, project]));
-    for (const workspace of ctx.workspaceRegistry.list()) {
-      const project = projects.get(workspace.id);
-      if (!project || project.name !== workspace.title || project.rootPath !== workspace.path) await store.saveProject({ id: workspace.id, name: workspace.title, rootPath: workspace.path });
-    }
-  };
+  const syncProjects = createProjectSync(store, ctx.workspaceRegistry);
   if (config.bootstrapProjectPath) {
     const workspace = await ctx.workspaceRegistry.create(resolve(config.bootstrapProjectPath));
     const firstSetup = !store.listProjects().some(project => project.id === workspace.id);
     await syncProjects();
     // Bootstrap the requested default software team once. Removing an employee is a project choice,
     // and restarting the local service must not silently add that employee back.
-    if (firstSetup && conversationWorkflowsEnabled(workspace) && !store.snapshot().employees.some(employee => employee.projectId === workspace.id && employee.templateId === ARCHITECT_TEMPLATE_ID)) await store.instantiateTeam(workspace.id, SOFTWARE_TEAM_ID);
+    if (firstSetup && conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments) && !store.snapshot().employees.some(employee => employee.projectId === workspace.id && employee.templateId === ARCHITECT_TEMPLATE_ID)) await store.instantiateTeam(workspace.id, SOFTWARE_TEAM_ID);
   } else await syncProjects();
   await knowledge.start();
   await workflowEngine.start();
@@ -327,19 +316,19 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   const requireWorkflowProject = async (projectId: string) => {
     await requireProject(projectId);
     const workspace = ctx.workspaceRegistry.list().find(item => item.id === projectId)!;
-    if (!conversationWorkflowsEnabled(workspace)) throw new Error('Chat 工作区不提供工作流服务，请通过 @ 调用独立员工');
+    if (!conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) throw new Error('Chat 工作区不提供工作流服务，请通过 @ 调用独立员工');
   };
   const requireConversation = async (projectId: string, sessionId: string) => {
     const workspace = await requireProjectConversation(projectId, sessionId);
-    if (!conversationWorkflowsEnabled(workspace)) throw new Error('Chat 工作区不提供工作流服务，请通过 @ 调用独立员工');
+    if (!conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) throw new Error('Chat 工作区不提供工作流服务，请通过 @ 调用独立员工');
   };
   const requireResidentConversation = async (projectId: string, sessionId: string) => {
     const workspace = await requireProjectConversation(projectId, sessionId);
-    if (conversationWorkflowsEnabled(workspace)) throw new Error('只有 Chat 工作区支持常驻此对话，请在项目中使用工作流负责人');
+    if (conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) throw new Error('只有 Chat 工作区支持常驻此对话，请在项目中使用工作流负责人');
   };
   const residentView = (sessionId: string): ConversationEmployeeView => {
     const state = store.snapshot(); const workspace = workspaceForSession(sessionId);
-    const enabled = Boolean(workspace && !conversationWorkflowsEnabled(workspace) && !isDeliverySession(sessionId));
+    const enabled = Boolean(workspace && !conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments) && !isDeliverySession(sessionId));
     const base = { enabled, busy: conversationIsBusy(sessionId), revision: state.revision, sessionId, projectId: workspace?.id ?? null };
     if (!enabled || !workspace) return { ...base, conversationEmployee: null, choices: [] };
     const resolved = resolveConversationEmployee(state, workspace.id, sessionId);
@@ -477,6 +466,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
           'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" });
         res.end(html); return;
       }
+      if (req.method === 'GET' && route === '/handoff-sessions') { json(res, 200, store.listHandoffSessions()); return; }
       if (req.method === 'GET' && route === '/state') { await syncProjects(); sendJson(res, 200, store.snapshotJson()); return; }
       if (req.method === 'GET' && route === '/models') { json(res, 200, await listEmployeeModels(ctx)); return; }
       if (req.method === 'POST' && route === '/employee-role-draft') {
@@ -538,11 +528,19 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
         const cwd = projectId ? store.listProjects().find(project => project.id === projectId)?.rootPath : undefined;
         json(res, 200, await listEmployeeCapabilities(ctx, { cwd })); return;
       }
+      if (req.method === 'GET' && route === '/mention-roster') {
+        await syncProjects();
+        const sessionId = string(url.searchParams.get('sessionId'), '对话 ID');
+        const workspace = workspaceForSession(sessionId);
+        const rows = workspace && !isDeliverySession(sessionId)
+          ? store.listMentions(workspace.id, !conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) : [];
+        json(res, 200, rows); return;
+      }
       if (req.method === 'GET' && route === '/session-project') {
         await syncProjects();
         const sessionId = SessionId(string(url.searchParams.get('sessionId'), '会话 ID'));
         const workspace = workspaceForSession(sessionId);
-        json(res, 200, { projectId: workspace?.id ?? null, ...(workspace && !conversationWorkflowsEnabled(workspace) ? { standaloneOnly: true } : {}) }); return;
+        json(res, 200, { projectId: workspace?.id ?? null, ...(workspace && !conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments) ? { standaloneOnly: true } : {}) }); return;
       }
       if (req.method === 'GET' && route === '/conversation-employee') {
         await syncProjects();
@@ -551,7 +549,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
       if (req.method === 'POST' && route === '/conversation-employee/mention-ticket') {
         const body = await readBody(req, bodyLimit); await syncProjects();
         const sessionId = string(body.sessionId, '对话 ID'); const workspace = workspaceForSession(sessionId);
-        if (!workspace || conversationWorkflowsEnabled(workspace) || isDeliverySession(sessionId)) throw new Error('请在 Chat 原生对话中临时调用独立员工');
+        if (!workspace || conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments) || isDeliverySession(sessionId)) throw new Error('请在 Chat 原生对话中临时调用独立员工');
         if ((body.employeeId === undefined) === (body.templateId === undefined)) throw new Error('请选择一个员工实例或自由职业人');
         const kind = body.employeeId !== undefined ? 'employee' : 'template';
         const id = string(body.employeeId ?? body.templateId, '员工或自由职业人 ID'); const state = store.snapshot();
@@ -565,7 +563,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
       if (req.method === 'GET' && route === '/employee-info') {
         await syncProjects();
         const sessionId = string(url.searchParams.get('sessionId'), '对话 ID'); const workspace = workspaceForSession(sessionId);
-        if (!workspace || conversationWorkflowsEnabled(workspace) || isDeliverySession(sessionId)) throw new Error('请在 Chat 原生对话中查看独立员工资料');
+        if (!workspace || conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments) || isDeliverySession(sessionId)) throw new Error('请在 Chat 原生对话中查看独立员工资料');
         const input = { ...(url.searchParams.has('employeeId') ? { employeeId: string(url.searchParams.get('employeeId'), '员工 ID') } : {}),
           ...(url.searchParams.has('templateId') ? { templateId: string(url.searchParams.get('templateId'), '自由职业人 ID') } : {}) };
         json(res, 200, resolveEmployeeInfo(store.snapshot(), workspace.id, input)); return;
@@ -579,9 +577,9 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
         const employeeSessionOwned = (runtime.ownsSession(sessionId) || sessionHandoffRequired) && state.runs.some(run => run.sessionId === sessionId && isLegacyStandaloneRun(run));
         if (!workspace || isDeliverySession(sessionId)) {
           json(res, 200, { sessionId, projectId: null, selection: 'inherit', instanceId: null, steps: [], choices: [], revision: state.revision,
-            employeeSessionOwned, ...(workspace && !conversationWorkflowsEnabled(workspace) ? { workflowEnabled: false } : {}) }); return;
+            employeeSessionOwned, ...(workspace && !conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments) ? { workflowEnabled: false } : {}) }); return;
         }
-        if (!conversationWorkflowsEnabled(workspace)) {
+        if (!conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) {
           json(res, 200, { sessionId, projectId: workspace.id, selection: 'inherit', instanceId: null,
             workflowEnabled: false, steps: [], choices: [], activeEmployeeIds: [], relatedOwnerIds: [], revision: state.revision,
             busy: conversationIsBusy(sessionId), sessionHandoffRequired, employeeSessionOwned }); return;
@@ -600,7 +598,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
         await syncProjects();
         const sessionId = string(url.searchParams.get('sessionId'), '对话 ID');
         const workspace = workspaceForSession(sessionId); const state = store.snapshot();
-        if (!workspace || isDeliverySession(sessionId) || !conversationWorkflowsEnabled(workspace)) {
+        if (!workspace || isDeliverySession(sessionId) || !conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments)) {
           json(res, 200, { projectId: null, sessionId, revision: state.revision, instanceId: null, steps: [], history: [], historyTotal: 0, tasks: [], tasksTotal: 0 }); return;
         }
         const view = resolveConversationWorkflow(state, workspace.id, sessionId);
@@ -637,12 +635,12 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
         if ((body.employeeId === undefined) === (body.templateId === undefined)) throw new Error('请选择一个员工实例或自由职业人');
         let employeeId: string;
         if (body.templateId !== undefined) {
-          if (conversationWorkflowsEnabled(workspace) || !sourceSessionId) throw new Error('只有 Chat 对话可直接 @ 自由职业人');
+          if (conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments) || !sourceSessionId) throw new Error('只有 Chat 对话可直接 @ 自由职业人');
           employeeId = (await store.ensureStandaloneEmployee({ projectId, templateId: string(body.templateId, '自由职业人 ID') })).id;
         } else {
           employeeId = string(body.employeeId, '员工 ID');
           const employee = store.snapshot().employees.find(item => item.id === employeeId && item.projectId === projectId);
-          if (!conversationWorkflowsEnabled(workspace) && (!employee || employee.teamInstanceId || employee.managerId)) throw new Error('Chat 只调用独立员工，请从自由职业人库选择');
+          if (!conversationWorkflowsEnabled(workspace, ctx.workspaceRegistry.environments) && (!employee || employee.teamInstanceId || employee.managerId)) throw new Error('Chat 只调用独立员工，请从自由职业人库选择');
         }
         const input: RunRequest = { projectId, employeeId, request, ...(sourceSessionId ? { sourceSessionId } : {}) };
         const run = await runtime.start(input);

@@ -28,14 +28,31 @@ if (!/^[a-zA-Z0-9_-]+$/.test(profile)) throw new Error('profile 名称无效。'
 // Invoke that public command as-is; never load or rewrite its app.asar resources.
 const desktopCommand = options['--dsh-command'] && resolve(options['--dsh-command']);
 if (profile === 'desktop' && !desktopCommand) throw new Error('Desktop profile 必须传 --dsh-command /absolute/path/to/Desktop自带的dsh；npm CLI 不拥有该 profile。');
+// Windows ships dsh.cmd. Node only launches executables directly. Keep the
+// script and its arguments individually quoted and disable cmd autorun and
+// delayed expansion. Do not reinterpret a path containing a %variable%.
+function invoke(executable, argv, io) {
+  const settings = { windowsHide: true, env: { ...process.env, DSH_HOME: home }, ...io };
+  if (process.platform !== 'win32' || !/\.(?:cmd|bat)$/i.test(executable)) {
+    return spawnSync(executable, argv, settings);
+  }
+  const args = [executable, ...argv];
+  if (args.some(value => /["%\0\r\n]/.test(value))) {
+    throw new Error('Windows 批处理命令或参数中含有不支持的字符。请使用不含双引号、百分号或换行的安装路径。');
+  }
+  const command = '"' + args.map(value => '"' + value + '"').join(' ') + '"';
+  return spawnSync(resolve(process.env.SystemRoot, 'System32', 'cmd.exe'), ['/d', '/v:off', '/s', '/c', command],
+    { ...settings, windowsVerbatimArguments: true });
+}
 let cli;
 if (desktopCommand) {
   await access(desktopCommand);
-  const version = spawnSync(desktopCommand, ['--version'], { encoding: 'utf8' });
+  const version = invoke(desktopCommand, ['--version'], { encoding: 'utf8' });
+  if (version.error) throw version.error;
   if (version.status !== 0 || version.stdout.trim() !== harnessVersion) throw new Error(`需要官方 Desktop 自带的 dsh ${harnessVersion} 命令。`);
 } else cli = await resolveCliInstallation(root);
 const run = (...values) => {
-  const result = spawnSync(desktopCommand || process.execPath, [...(desktopCommand ? [] : [cli.entry]), 'plugin', '--profile', profile, ...values], { cwd: process.cwd(), env: { ...process.env, DSH_HOME: home }, stdio: 'inherit' });
+  const result = invoke(desktopCommand || process.execPath, [...(desktopCommand ? [] : [cli.entry]), 'plugin', '--profile', profile, ...values], { stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`官方插件 CLI 失败（${result.status ?? 1}），未清理业务数据。`);
 };

@@ -17,12 +17,12 @@ type Selection =
   | { kind: 'new-template'; teamId?: string; draftId?: string; id?: never }
   | { kind: 'new-team'; id?: never };
 type Perform = (operation: () => Promise<unknown>, message: string) => Promise<boolean>;
-export interface WorkforcePanelProps { client: WorkforceClient; showHeader?: boolean; templateSection: 'horses' | 'teams'; onDirtyChange?: (dirty: boolean) => void; onStateChange?: (state: WorkforceState) => void }
+export interface WorkforcePanelProps { client: WorkforceClient; initialSnapshot?: WorkforceState; showHeader?: boolean; templateSection: 'horses' | 'teams'; onDirtyChange?: (dirty: boolean) => void; onStateChange?: (state: WorkforceState) => void }
 
-export function WorkforcePanel({ client, showHeader = true, templateSection, onDirtyChange, onStateChange }: WorkforcePanelProps) {
+export function WorkforcePanel({ client, initialSnapshot, showHeader = true, templateSection, onDirtyChange, onStateChange }: WorkforcePanelProps) {
   const { t, errorMessage } = useI18n();
   const navigationKey = `panel-selection:library:${templateSection}:main`;
-  const [state, setState] = useState<WorkforceState | null>(null);
+  const [state, setState] = useState<WorkforceState | null>(initialSnapshot ?? null);
   const [selection, setSelection] = useState<Selection | null>(() => {
     const saved = readUiDraft<Selection>(navigationKey);
     if (templateSection === 'teams' && saved?.kind === 'template') return saved.teamId ? { kind: 'team', id: saved.teamId } : null;
@@ -31,7 +31,7 @@ export function WorkforcePanel({ client, showHeader = true, templateSection, onD
   const [error, setError] = useState<string | { completed: true; cause: unknown }>('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialSnapshot);
   const [query, setQuery] = useState('');
   const [hasUnsaved, setHasUnsaved] = useState(false);
   const mounted = useRef(true);
@@ -39,7 +39,16 @@ export function WorkforcePanel({ client, showHeader = true, templateSection, onD
   useEffect(() => { if (state) onStateChange?.(state); }, [state, onStateChange]);
   useEffect(() => { if (selection) writeUiDraft(navigationKey, selection); }, [navigationKey, selection]);
   const reload = useCallback(async () => { const next = await client.snapshot(); if (mounted.current) setState(current => current && current.revision > next.revision ? current : next); return next; }, [client]);
-  useEffect(() => { mounted.current = true; setLoading(true); void reload().catch(e => setError(e instanceof Error ? e.message : String(e))).finally(() => setLoading(false)); return () => { mounted.current = false; }; }, [reload]);
+  const sharedFirstRead = useRef(initialSnapshot ? client : undefined);
+  useEffect(() => {
+    mounted.current = true;
+    if (sharedFirstRead.current !== client) {
+      setLoading(true);
+      void reload().catch(e => { if (mounted.current) setError(e instanceof Error ? e.message : String(e)); })
+        .finally(() => { if (mounted.current) setLoading(false); });
+    }
+    return () => { mounted.current = false; };
+  }, [client, reload]);
   useEffect(() => { if (!state || selection) return; setSelection(templateSection === 'teams' && state.teams[0] ? { kind: 'team', id: state.teams[0].id } : templateSection === 'horses' && state.templates.find(t => t.status !== 'archived') ? { kind: 'template', id: state.templates.find(t => t.status !== 'archived')!.id } : templateSection === 'teams' ? { kind: 'new-team' } : { kind: 'new-template' }); }, [state, selection, templateSection]);
   useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(''), 5000); return () => window.clearTimeout(timer); }, [notice]);
   const navigate = (next: Selection): boolean => {

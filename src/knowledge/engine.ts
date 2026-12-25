@@ -379,6 +379,8 @@ export class KnowledgeEngine {
         // Explicit flush/upload/remove still scan the repository, including externally admitted files.
         if (skipUnchanged && this.archivedPlans.get(spaceKey) === archiveSignature
           && !this.requested.has(spaceKey) && !this.retry.has(spaceKey) && !this.checkpointRequested.has(spaceKey)) continue;
+        // An interrupted refresh must be retried even if its inputs match the last successful pass.
+        this.archivedPlans.delete(spaceKey);
         this.archivePolicies.set(spaceKey, await this.repository.archivePolicy(plan.space));
         await this.repository.ensure(plan.space);
         await this.seedTemplate(plan, state);
@@ -536,7 +538,8 @@ export class KnowledgeEngine {
         // cancellation/output state. Closing suppresses all new model work.
         await this.pending;
         await Promise.allSettled([...this.ingestions]);
-        if (this.started) await this.enqueue(() => this.reconcile(false));
+        // Recheck final inputs and checkpoints without rereading each idle library on host exit.
+        if (this.started) await this.enqueue(() => this.reconcile(false, true));
         await Promise.all([...this.compilationQueues.values()]);
       } finally { this.disposed = true; }
     })();

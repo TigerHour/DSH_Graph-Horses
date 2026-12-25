@@ -51,9 +51,11 @@ export interface ResolvedConversationEmployee {
 export interface TemporaryEmployeeMentionTarget { kind: 'employee' | 'template'; id: string; name: string; description: string; version: number }
 function mentionAliases(targets: TemporaryEmployeeMentionTarget[]): Map<string, TemporaryEmployeeMentionTarget> {
   const names = targets.map(target => target.name.replace(/\s+/g, '_')); const result = new Map<string, TemporaryEmployeeMentionTarget>();
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
   targets.forEach((target, index) => {
     const name = names[index]!;
-    let alias = names.filter(value => value === name).length > 1 ? `${name}·${target.kind === 'employee' ? '实例' : '岗位'}-${target.id.slice(-6)}` : name;
+    let alias = (counts.get(name) ?? 0) > 1 ? `${name}·${target.kind === 'employee' ? '实例' : '岗位'}-${target.id.slice(-6)}` : name;
     if (result.has(alias)) alias += `-${target.id}`;
     result.set(alias, target);
   });
@@ -61,19 +63,15 @@ function mentionAliases(targets: TemporaryEmployeeMentionTarget[]): Map<string, 
 }
 /** Shared display aliases; raw admission additionally requires a current native human message. */
 export function temporaryEmployeeMentionAliases(state: WorkforceState, projectId: string): Map<string, TemporaryEmployeeMentionTarget> {
-  const choices = conversationEmployeeChoices(state, projectId);
-  return mentionAliases(choices.map(choice => {
-    const version = choice.kind === 'employee' ? state.employees.find(employee => employee.id === choice.id)!.version : state.templates.find(template => template.id === choice.id)!.version;
-    return { kind: choice.kind, id: choice.id, name: choice.name, description: choice.description, version };
-  }));
+  return mentionAliases(knownTemporaryEmployeeTargets(state, projectId, true));
 }
 
-function knownTemporaryEmployeeTargets(state: WorkforceState, projectId: string): TemporaryEmployeeMentionTarget[] {
+function knownTemporaryEmployeeTargets(state: WorkforceState, projectId: string, availableOnly = false): TemporaryEmployeeMentionTarget[] {
   const standalone = state.employees.filter(employee => employee.projectId === projectId && !employee.teamInstanceId && !employee.managerId);
   const instantiated = new Set(standalone.map(employee => employee.templateId));
   return [
-    ...standalone.map(employee => ({ kind: 'employee' as const, id: employee.id, name: employee.name, description: employee.modules.responsibilities.mission, version: employee.version })),
-    ...state.templates.filter(template => !instantiated.has(template.id)).map(template => ({ kind: 'template' as const, id: template.id, name: template.name, description: template.modules.responsibilities.mission, version: template.version })),
+    ...standalone.filter(employee => !availableOnly || employee.status === 'active').map(employee => ({ kind: 'employee' as const, id: employee.id, name: employee.name, description: employee.modules.responsibilities.mission, version: employee.version })),
+    ...state.templates.filter(template => !instantiated.has(template.id) && (!availableOnly || template.status === 'ready')).map(template => ({ kind: 'template' as const, id: template.id, name: template.name, description: template.modules.responsibilities.mission, version: template.version })),
   ];
 }
 

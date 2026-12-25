@@ -4,12 +4,12 @@ Configure roles, teams and reviewable workflows inside DSH. Start with a single 
 
 ## Getting started
 
-1. Verify DSH `0.3.0-rc.4`, confirm the installation, restart the Web profile and refresh the page.
-2. Open the workforce panel in the sidebar. Choose a team or role for the project and configure its model and knowledge access.
-3. Choose a workflow step in a project conversation. The owner can consult authorized sources, delegate tasks and submit deliverables for your review.
+Plugin `0.4.0` requires **DSH `0.4.0-alpha.1`**. Select plugin `0.3.0` for DSH `0.3.0-rc.4`. Confirm the installation, restart the Web profile and refresh the page.
 
-Use `@` for standalone employees in the Chat workspace. The selected DSH preset controls available tools. Use a project preset with the required tools for file operations and delegation.
+1. Choose a model in DSH. Open **graph_horses** in the sidebar and use **Quick start** to explore both options and copy a sample prompt. Opening the guide makes no model requests and creates no tasks.
+2. To ask a single freelancer, type `@` in a **Chat** conversation, select a role and enter a question. To keep working together, select a resident employee in the header.
+3. For a team task, open a **project conversation**, select a workflow next to the message box and send a task. Try “List three testable requirements for a to-do app. Leave all files unchanged.” Review the output before approving each step.
 
-Complete knowledge overviews keep a stable order. Access and changes are rechecked each turn. Model calls may incur provider charges. Install only trusted plugins and grant only the access your tasks require.
+The employee picker appears when the main directory is named `Chat`. Other projects offer workflows. Finish active tasks before changing the main directory. If a conversation still uses another directory, start a new conversation or restore the previous main directory. Model usage may incur charges. The DSH preset determines which tools are available.
 
 [Installation, upgrades and cleanup](https://github.com/TigerHour/DSH_Graph-Horses#en-install) · [Report an issue](https://github.com/TigerHour/DSH_Graph-Horses/issues)

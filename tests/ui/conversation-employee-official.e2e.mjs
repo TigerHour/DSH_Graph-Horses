@@ -1,5 +1,6 @@
 /** Explicit Chat residency, real header layout, and native streaming on an isolated official host. */
 import assert from 'node:assert/strict';
+import { checkGettingStarted, checkWorkspaceEnvironments } from './getting-started.checks.mjs';
 import { chromium, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -67,6 +68,7 @@ try {
   inspectState = state;
   const command = (action, payload, options) => post('/digital-workers/api/command', { action, payload, options });
   const calls = async () => (await readFile(callsPath, 'utf8').catch(error => error.code === 'ENOENT' ? '' : Promise.reject(error))).trim().split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(item => item.stage === 'business');
+  await checkWorkspaceEnvironments({ rpc, state, temp, get, check });
   const modules = structuredClone((await state()).templates[0].modules);
   modules.model = { mode: 'override', provider: 'employee-settings-fixture', model: 'resident-specialist' };
   modules.responsibilities.mission = 'RESIDENT_SAVED_MISSION：负责产品需求与验收。';
@@ -91,8 +93,21 @@ try {
   page.on('requestfailed', request => networkErrors.push({ url: request.url(), failure: request.failure() }));
   page.on('response', async response => { if (response.url().includes('/api/') && (response.url().includes('/session/prompt') || response.url().includes('/mention-ticket'))) { const body = await response.json().catch(() => undefined); networkErrors.push({ url: response.url(), status: response.status(), body }); } });
   const split = cookie.indexOf('='); await page.context().addCookies([{ name: cookie.slice(0, split), value: cookie.slice(split + 1), url: base, httpOnly: true, sameSite: 'Strict' }]);
+  let headerReads = 0, startupSnapshots = 0;
+  const observeStartup = request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/digital-workers/api/handoff-sessions') headerReads++;
+    if (path === '/digital-workers/api/state') startupSnapshots++;
+  };
+  page.on('request', observeStartup);
   await page.goto(base, { waitUntil: 'domcontentloaded' }); await page.getByRole('button', { name: '继续', exact: true }).click();
   const later = page.getByRole('button', { name: '稍后配置', exact: true }); if (await later.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) await later.click();
+  await expect(page.getByRole('button', { name: 'graph_horses', exact: true })).toBeVisible({ timeout: 20_000 });
+  page.off('request', observeStartup);
+  assert.equal(headerReads, 1);
+  assert.equal(startupSnapshots, 0, 'mounting the plugin must not transfer the full workspace');
+  check('startup-restores-handoff-ids-without-downloading-the-entire-workspace');
+  await checkGettingStarted({ page, state, calls, artifacts, check });
   const openSession = async id => {
     const row = page.locator(`[data-row-key=${JSON.stringify('session:' + id)}]`);
     if (!await row.isVisible()) { const folder = page.locator('[data-row-key^="workspace:"]').filter({ hasText: 'Chat' }).first(); await expect(folder).toBeVisible(); if (await folder.getAttribute('aria-expanded') !== 'true') await folder.click(); }
@@ -143,11 +158,21 @@ try {
   const send = async text => { const editor = page.locator('[data-composer-input][contenteditable=true]'), before = promptRequests.length; await editor.fill(text); await editor.press('Enter'); await waitTurn(text); assert.equal(promptRequests.length, before + 1, 'one native submission per user send'); };
   for (const text of ['RESIDENT_EXECUTE_ONE', 'RESIDENT_EXECUTE_TWO']) await send(text);
   for (const call of (await calls()).filter(item => /RESIDENT_EXECUTE_(ONE|TWO)/.test(item.marker))) { assert.equal(call.model, 'resident-specialist'); assert.match(JSON.stringify(call), /RESIDENT_SAVED_MISSION/); assert.match(JSON.stringify(call), /本轮已载入的必备 Skill/); }
-  await page.reload({ waitUntil: 'domcontentloaded' }); await expect(trigger).toHaveText(role.name);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(trigger).toHaveText(role.name, { timeout: 30_000 });
   check('two-native-streamed-employee-turns-stay-in-same-conversation-and-choice-survives-reload');
   const editor = page.locator('[data-composer-input][contenteditable=true]');
+  const mentionReads = [];
+  const observeMentions = req => {
+    const path = new URL(req.url()).pathname;
+    if (path === '/digital-workers/api/mention-roster' || path === '/digital-workers/api/state') mentionReads.push(path);
+  };
+  page.on('request', observeMentions);
   await editor.fill('@' + temporaryRole.name);
-  const candidate = page.locator('[data-trigger-menu] [role="option"]').filter({ hasText: temporaryRole.name }); await expect(candidate).toHaveCount(1);
+  const candidate = page.locator('[data-trigger-menu] [role="option"]').filter({ hasText: temporaryRole.name }); await expect(candidate).toHaveCount(1, { timeout: 20_000 });
+  page.off('request', observeMentions);
+  assert.ok(mentionReads.includes('/digital-workers/api/mention-roster'), 'the current session roster was requested');
+  assert.ok(!mentionReads.includes('/digital-workers/api/state'), 'mention lookup must not read the entire state');
   await candidate.click();
   assert.equal((await state()).runs.length, 2, 'picking @ does not execute');
   await page.locator('[data-composer-card] input[type=file]').setInputFiles({ name: 'temporary-evidence.png', mimeType: 'image/png', buffer: await page.screenshot({ clip: { x: 10, y: 10, width: 2, height: 2 } }) });
@@ -194,6 +219,7 @@ try {
   await page.setViewportSize({ width: 1512, height: 1050 });
   await trigger.click(); await expect(menu).toBeVisible();
   await page.getByRole('button', { name: 'graph_horses', exact: true }).click();
+  await expect(page.locator('.wf-intro-trigger')).toHaveAttribute('aria-expanded', 'false');
   await expect(trigger).not.toBeVisible(); await expect(page.locator('.wf-conversation-employee-popup')).toHaveCount(0);
   await openSession(sessionId); await expect(trigger).toHaveText('选择对话员工');
   check('portal-controls-hide-in-resource-panel-and-restore-with-native-conversation');

@@ -18,9 +18,10 @@ import { ConversationWorkflowPicker, ConversationWorkflowSteps } from '../ui/Con
 import { ConversationEmployee } from '../ui/ConversationEmployee.js';
 import { Icon } from '../ui/icons.js';
 import type { WorkforceClient } from '../ui/client.js';
-import type { WorkforceRun, WorkforceState } from '../domain/types.js';
-import { createWorkforceClient, request, startEmployeeRun, issueEmployeeMentionTicket } from './api.js';
-import { createEmployeeMentionSource, employeeMentionMarkerDisplayRule, type EmployeeMentionProject } from './mentions.js';
+import type { WorkforceRun } from '../domain/types.js';
+import { isLegacyStandaloneRun } from '../domain/conversation-session.js';
+import { createWorkforceClient, readHandoffSessions, request, startEmployeeRun, issueEmployeeMentionTicket } from './api.js';
+import { createEmployeeMentionSource, employeeMentionMarkerDisplayRule } from './mentions.js';
 import { createConversationWorkflowController } from './conversation-workflow.js';
 import { createConversationWorkflowTransport } from './conversation-workflow-transport.js';
 import { createConversationWorkflowDetailsClient } from './conversation-workflow-details.js';
@@ -77,15 +78,12 @@ export async function apply(ctx:Context):Promise<void>{
   // Seed existing deliveries before this plugin's UI can expose their composers.
   // A Host projection releases historical sessions that already have a native owner.
   const initialization=new AbortController();
+  ctx.effect(() => () => initialization.abort(), 'workforce: cancel initial handoff lookup');
   const initializationTimeout=setTimeout(()=>initialization.abort(new Error('员工会话状态读取超时')),10_000);
   try {
-    const restored=await employeeBlocks.restore(async()=> (await request<WorkforceState>('/state',undefined,initialization.signal)).runs);
+    const restored=await employeeBlocks.restore(()=>readHandoffSessions(initialization.signal));
     if (!restored || ctx.fiber.uid === null) return;
   } finally { clearTimeout(initializationTimeout); }
-  const projectForSession=async(sessionId:string):Promise<EmployeeMentionProject|undefined>=>{
-    const response=await request<{projectId?:string; standaloneOnly?:boolean}>(`/session-project?sessionId=${encodeURIComponent(sessionId)}`);
-    return response.projectId ? response.standaloneOnly ? {projectId:response.projectId,standaloneOnly:true} : response.projectId : undefined;
-  };
   const reopenNavigation=createConversationReopenNavigation({
     isCurrentConversation:sessionId=>ctx.layout.panelInfo.getSnapshot().activePanelId===null
       && Boolean(ctx.sessions.list.getSnapshot().byId[sessionId as SessionId]?.retainedBy.mainView),
@@ -123,7 +121,7 @@ export async function apply(ctx:Context):Promise<void>{
         && ctx.workspaces.list.getSnapshot().items.some(project=>project.workspaceId===run.projectId && project.sessionIds.includes(run.sessionId as SessionId))){
         // Set the official block synchronously before navigation, including a
         // task that has already completed before its new session is opened.
-        employeeBlocks.seed([run]);
+        if (isLegacyStandaloneRun(run)) employeeBlocks.hold(run.sessionId);
         ctx.uiWorkspace.openSession(run.sessionId as SessionId);return;
       }
       if(run.status==='failed'||run.status==='cancelled'){showReview(run);return;}
@@ -156,7 +154,8 @@ export async function apply(ctx:Context):Promise<void>{
     inject:()=>({controller:employeeController}),
   },localized(ConversationEmployee)));
   ctx.effect(()=>ctx.inputTriggers.registerSource(createEmployeeMentionSource({
-    snapshot:client.snapshot,projectForSession,run:startEmployeeRun,issueMentionTicket:issueEmployeeMentionTicket,
+    roster:(sessionId,signal)=>request(`/mention-roster?sessionId=${encodeURIComponent(sessionId)}`,undefined,signal),
+    run:startEmployeeRun,issueMentionTicket:issueEmployeeMentionTicket,
     translate:i18n.t,translateError:i18n.errorMessage,
     onStarted:run=>{void openRun(run).catch(()=>{if(!disposed&&ctx.fiber.uid!==null)showReview(run);});},
   })),'workforce: employee mentions');

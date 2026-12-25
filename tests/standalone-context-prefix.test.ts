@@ -80,8 +80,8 @@ async function fixture(t: TestContext, knowledge?: KnowledgeRuntime) {
   ctx.systemPrompt.section({ name: 'native-prefix-fixture', order: -1000, text: 'NATIVE_SYSTEM_SENTINEL' });
   ctx.systemPrompt.context({ name: 'native-policy-fixture', order: 0, text: 'NATIVE_POLICY_SENTINEL', required: true });
   const sessions: string[] = [];
-  ctx.provide('workspaceRegistry', { get: (id: string) => id === project.id
-    ? { sessionIds: sessions, attachSession: async (id: string) => { sessions.push(id); } } : undefined } as never);
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => project.rootPath }, get: (id: string) => id === project.id
+    ? { defaultEnvironmentId: 'env', sessionIds: sessions, attachSession: async (id: string) => { sessions.push(id); } } : undefined } as never);
   const source = await ctx.agents.create({ sessionId: SessionId('prefix-source'), meta: { cwd: projectRoot }, agentOptions: { provider: 'prefix-fixture', model: 'source-model' } });
   sessions.push(source.agent.id);
   ctx.permissionPresets.set(source.agent.session, 'read-only');

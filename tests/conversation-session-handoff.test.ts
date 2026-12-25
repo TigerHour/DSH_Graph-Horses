@@ -54,8 +54,8 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
   ctx.systemPrompt.section({ name: 'native-complete', order: 0, complete: true, text: 'NATIVE_HANDOFF_SYSTEM' });
   const adapter = new ScriptedAdapter(scripts); ctx.llm.registerAdapter(['fixture'], adapter);
   const attached: string[] = [];
-  const workspace = { sessionIds: attached, attachSession: async (id: string) => { attached.push(id); } };
-  ctx.provide('workspaceRegistry', { get: (id: string) => id === project.id ? workspace : undefined } as never);
+  const workspace = { defaultEnvironmentId: 'env', mainDirectory: project.rootPath, sessionIds: attached, attachSession: async (id: string) => { attached.push(id); } };
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => workspace.mainDirectory }, get: (id: string) => id === project.id ? workspace : undefined } as never);
   const nativeHandles: AgentHandle[] = [];
   let resumes = 0;
   let resumeError: string | undefined;

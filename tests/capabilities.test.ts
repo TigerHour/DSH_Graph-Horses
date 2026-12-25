@@ -86,7 +86,7 @@ async function fixture(t: TestContext, steps: ConstructorParameters<typeof Scrip
   await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
   ctx.llm.registerAdapter(['fixture'], adapter);
   const sessions: string[] = [];
-  ctx.provide('workspaceRegistry', { get: (id: string) => id === project.id ? { sessionIds: sessions, attachSession: async (id: string) => { sessions.push(id); } } : undefined } as never);
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => project.rootPath }, get: (id: string) => id === project.id ? { defaultEnvironmentId: 'env', sessionIds: sessions, attachSession: async (id: string) => { sessions.push(id); } } : undefined } as never);
   if (presets) {
     await ctx.plugin(Subprocess);
     ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) } as never);

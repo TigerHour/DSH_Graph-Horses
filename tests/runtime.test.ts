@@ -78,8 +78,8 @@ async function fixture(adapter: ScriptedAdapter, config: ConstructorParameters<t
   ctx.llm.registerAdapter(['fixture'], adapter);
   const attached: string[] = [];
   // Workspace persistence is independently tested in Harness; keep the real agent/tool loop here.
-  const workspace = { sessionIds: attached, attachSession: async (id: string) => { attached.push(id); } };
-  ctx.provide('workspaceRegistry', { get: (id: string) => id === project.id ? workspace : undefined } as never);
+  const workspace = { defaultEnvironmentId: 'env', mainDirectory: project.rootPath, sessionIds: attached, attachSession: async (id: string) => { attached.push(id); } };
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => workspace.mainDirectory }, get: (id: string) => id === project.id ? workspace : undefined } as never);
   const runtime = new WorkforceRuntime(ctx, store, new Map(), config, knowledge);
   return { root, projectRoot, store, project, employee, ctx, runtime, attached, workspace };
 }
@@ -573,6 +573,28 @@ test('an employee uses its selected model and reasoning effort independently of 
     await f.runtime.dispose();
     await source.dispose();
   }
+});
+
+test('queued work cannot drift to another main directory when a DSH environment is reordered', async t => {
+  let started!: () => void;
+  const preparing = new Promise<void>(resolve => { started = resolve; });
+  const adapter = new ScriptedAdapter([request => new Promise<StreamChunk[]>((_resolve, reject) => {
+    started();
+    request.signal!.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+  })]);
+  const f = await fixture(adapter);
+  t.after(() => f.runtime.dispose());
+  const input = { projectId: f.project.id, employeeId: f.employee.id };
+  const first = await f.runtime.start({ ...input, request: '占用执行队列' });
+  await preparing;
+  const queued = await f.runtime.start({ ...input, request: '不可转到新目录' });
+  f.workspace.mainDirectory = f.root;
+  await f.runtime.cancel(first.id);
+  const result = await f.runtime.wait(queued.id);
+  assert.equal(result.status, 'failed');
+  assert.match(result.error!, /主目录已更改/);
+  assert.equal(result.sessionId, undefined);
+  assert.equal(adapter.requests.length, 1);
 });
 
 test('cancelling a queued job persists immediately without waiting for the earlier employee job', async () => {

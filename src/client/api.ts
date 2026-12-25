@@ -17,12 +17,35 @@ export async function request<T>(path: string, body?: unknown, signal?: AbortSig
     headers: { 'Accept': 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json', 'X-DSH-Graph-Horses': '1' }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const result = await response.json() as T & { error?: string | { message?: string }; message?: string };
   if (!response.ok) {
-    const error = typeof result.error === 'string' ? result.error : result.error?.message;
-    throw new Error(error || result.message || `请求失败 (${response.status})`);
+    const result = await response.json().catch(() => undefined) as { error?: string | { message?: string }; message?: string } | undefined;
+    signal?.throwIfAborted();
+    const error = typeof result?.error === 'string' ? result.error : result?.error?.message;
+    throw Object.assign(new Error(error || result?.message || `请求失败 (${response.status})`), { status: response.status });
   }
-  return result;
+  return response.json() as Promise<T>;
+}
+
+// Cold Web startup can briefly race the plugin route. Retry only this read,
+// never a command, authentication failure or invalid successful response.
+export async function readHandoffSessions(signal: AbortSignal): Promise<string[]> {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      const ids = await request<unknown>('/handoff-sessions', undefined, signal);
+      if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string' && id)) throw new Error('员工会话状态无效');
+      return ids;
+    } catch (error) {
+      signal.throwIfAborted();
+      const status = (error as { status?: number })?.status;
+      if (attempt >= 2 || !(error instanceof TypeError || status === 404 || status === 408 || (status && status >= 500))) throw error;
+      await new Promise<void>((done, reject) => {
+        const cancel = () => { clearTimeout(timer); reject(signal.reason); };
+        const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); done(); }, 200 * (attempt + 1));
+        signal.addEventListener('abort', cancel, { once: true });
+      });
+    }
+  }
 }
 
 /** Build the panel transport over the same durable host used by @ submissions. */

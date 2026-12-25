@@ -1,5 +1,7 @@
 # 团队资料管理员与三级知识库
 
+0.4.0 为每份 PDF 和 DOCX 启动独立的本地解析进程。输入经管道传递，父进程只在子进程正常退出后接受单份有效结果。附带的 `lib/document-parser.cjs` 由插件管理器随包安装和移除。每个宿主插件实例最多同时解析两份，单份限 6 MiB，读取文本限 2 MB，解析限 30 秒。队列支持取消。停用知识库或卸载插件时取消相关操作并等待子进程退出。子进程仅继承临时目录、系统环境与语言所需的少量变量。解析失败会保留原有知识库并报告错误。
+
 2026-10-24 更新：员工知识页以概念知识图谱为主区，支持 Wiki 文章和原文证据阅读、四类来源与原件上传。团队库由团队资料员整理；私库由使用员工模型与独立提示词的影子整理员整理。PDF/DOCX 支持文本提取，保留原件字节与 SHA-256；扫描件 OCR、音视频转写和自动事实核查尚未提供。具体上传限制与原生能力边界以[员工设置](employee-settings-refresh.md)及[原生能力](native-capabilities.md)为准。
 
 团队资料管理员在团队中显示为系统角色，配有默认选中的复选框；它不占用可派发工作的员工岗位，不能被选为任务负责人或工作流步骤。启用时，它维护团队及员工各自的三级知识库；本地归档与模型编纂分开，自动资料按任务稳定阶段合批，没有新内容时不请求模型。
@@ -12,7 +14,7 @@
 
 该能力遵守 [ADR-001](../decisions/001-official-plugin-boundary.md)：只使用插件自己的数据目录和官方公开服务，不修改 Harness，不直接操作原生 Session 数据库。
 
-公开接入以已声明的 `@deepseek-ai/dsh-llm@0.3.0-rc.4` 为依据，使用导出的 `LlmRuntime.stream(GenerateOptions)`，以 `provider`、`model`、`reasoningEffort`、`system`、`messages` 和 `signal` 发起单次请求；负责人默认模型通过 `modelController.catalog().default` 读取。官方源位置见 [LLM 服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/llm/llm/src/index.ts)与 [GenerateOptions](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/packages/llm/llm/src/types.ts)。知识仓储、管理员队列和扩展后的 `worker_memory_search` 是本插件能力，不是新增的宿主官方接口。
+公开接入以已声明的 `@deepseek-ai/dsh-llm@0.4.0-alpha.1` 为依据，使用导出的 `LlmRuntime.stream(GenerateOptions)`，以 `provider`、`model`、`reasoningEffort`、`system`、`messages` 和 `signal` 发起单次请求；负责人默认模型通过 `modelController.catalog().default` 读取。官方源位置见 [LLM 服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-alpha.1/packages/llm/llm/src/index.ts)与 [GenerateOptions](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-alpha.1/packages/llm/llm/src/types.ts)。知识仓储、管理员队列和扩展后的 `worker_memory_search` 是本插件能力，不是新增的宿主官方接口。
 
 ## 知识归属与目录
 

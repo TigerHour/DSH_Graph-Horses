@@ -1,3 +1,4 @@
+import { mentionRoster } from '../src/domain/mention-roster.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmployeeMentionSource, employeeMentionMarkerDisplayRule } from '../src/client/mentions.js';
@@ -6,7 +7,7 @@ import type { WorkforceState } from '../src/domain/types.js';
 const snapshot = () => ({ employees: [], templates: [{ id: 'role-a', version: 1, name: '产品负责人', status: 'ready', modules: { responsibilities: { mission: '明确需求', duties: [], boundaries: [] }, capabilities: { skills: [], tools: [] } } }] } as unknown as WorkforceState);
 const query = { query: '', position: 'leading' as const, signal: new AbortController().signal };
 const marker = '<graph-horses-employee:0123456789abcdef0123456789abcdef>';
-const source = (issueMentionTicket: any) => createEmployeeMentionSource({ snapshot: async () => snapshot(), projectForSession: async () => ({ projectId: 'chat', standaloneOnly: true }), issueMentionTicket,
+const source = (issueMentionTicket: any) => createEmployeeMentionSource({ roster: async () => mentionRoster(snapshot(), 'chat', true), issueMentionTicket,
   run: async () => { throw Error('Chat must use the native send sink'); }, onStarted: () => { assert.fail('Chat must never navigate to a work order'); } });
 
 test('Chat @ inserts a native reference without allocating work or claiming attachment submission', async () => {

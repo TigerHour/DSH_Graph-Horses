@@ -18,7 +18,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   const file = join(root, 'state.json');
   const seedStore = await WorkforceStore.open(file);
   const project = await seedStore.saveProject({ id: 'native-workspace', name: '原生项目', rootPath: root });
-  let workspaces = [{ id: project.id, title: project.name, path: project.rootPath, sessionIds: [] }];
+  let workspaces = [{ id: project.id, title: project.name, defaultEnvironmentId: 'project-env', sessionIds: [] }];
   let handler: ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | undefined;
   let admissionDenied = false;
   const server = createServer((req, res) => {
@@ -35,7 +35,7 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   ctx.provide('tools', { getAll: () => [{ name: 'read', description: 'Read files' }, { name: 'bash', description: 'Execute shell commands' }], guard: () => () => undefined } as never);
   ctx.provide('systemPrompt', { context: () => () => undefined } as never);
   ctx.provide('agents', { get: () => undefined, list: () => [] } as never);
-  ctx.provide('workspaceRegistry', { list: () => workspaces } as never);
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => project.rootPath }, list: () => workspaces } as never);
   let catalog = { groups: [{ id: 'configured-provider', name: '已配置供应商', models: [{ id: 'configured-model', name: '已配置模型' }] }], failures: [] };
   ctx.provide('modelController', { catalog: async () => catalog } as never);
   t.after(async () => {

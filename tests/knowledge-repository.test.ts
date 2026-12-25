@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, link, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -33,6 +33,20 @@ test('knowledge paths use the plugin state namespace and private detached librar
   await repo.ingest(team, input);
   assert.deepEqual(await repo.sources({ kind: 'project', teamId: 'research', projectId: 'p1' }), []);
   assert.deepEqual(await repo.sources({ ...team, memberId: 'alice' }), []);
+});
+
+test('repeated initialization rechecks parents, repairs permissions and rejects replaced directories', async t => {
+  const repo = await fixture(t);
+  await repo.ensure(team);
+  const parent = join(repo.rootPath, 'templates', team.teamId);
+  const layer = join(parent, 'team', 'A-sources');
+  const expectedMode = (await stat(parent)).mode & 0o777;
+  await chmod(parent, 0o755);
+  await repo.ensure(team);
+  assert.equal((await stat(parent)).mode & 0o777, expectedMode);
+  await rename(layer, layer + '-original');
+  await symlink(layer + '-original', layer, 'junction');
+  await assert.rejects(repo.ensure(team), /Symbolic links/);
 });
 
 test('ingest retains originals, minimally normalizes reading text, deduplicates and versions verification', async t => {

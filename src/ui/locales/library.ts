@@ -1,5 +1,18 @@
 /** Interface text only. Names, imported documents and saved role content stay untouched. */
 export const libraryEn: Record<string, string> = {
+  '快速上手': 'Quick start',
+  '选择使用方式': 'Choose how to start',
+  '在 Chat 调用员工': 'Ask a freelancer in Chat',
+  '在项目中用工作流': 'Use a project workflow',
+  '在项目对话的输入框旁打开工作流，选择“{name}”，再发送任务。': 'In a project conversation, open Workflows next to the message box, choose “{name}” and send your task.',
+  '在下方的工作流库中创建一条工作流，再到项目对话里选择它。': 'Create a workflow under Workflows, then select it in your project conversation.',
+  '打开 Chat 对话，输入 @ 并从列表选择“{name}”，再输入问题。': 'Open a Chat conversation, type @, select “{name}” from the list and enter your question.',
+  '在下方的自由职业人库中创建并启用一个岗位，再回到 Chat 输入 @ 选择它。': 'Create and enable a role in the Freelancer library, then type @ in Chat and select it.',
+  '请为一个待办清单应用列出三条可验收的需求，先不修改文件。': 'List three testable requirements for a to-do app. Leave all files unchanged.',
+  '帮我把一次产品发布拆成三个步骤，每步给出一个检查点。': 'Break a product launch into three steps with one checkpoint for each step.',
+  '已复制': 'Copied',
+  '请手动复制示例': 'Copy the example manually',
+  '复制示例': 'Copy example',
   '自由职业人库': 'Freelancer library',
   '自由职业人': 'Freelancer',
   '团队': 'Teams',

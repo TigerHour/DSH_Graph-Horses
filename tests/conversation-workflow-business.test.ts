@@ -75,8 +75,8 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
   const adapter = new ScriptedAdapter(scripts); ctx.llm.registerAdapter(['fixture'], adapter);
   ctx.systemPrompt.section({ name: 'native-identity', order: 0, text: 'NATIVE_COMPLETE_SYSTEM', complete: true });
   const attached: string[] = [];
-  const workspace = { path: root, sessionIds: attached, attachSession: async (sessionId: string) => { attached.push(sessionId); } };
-  ctx.provide('workspaceRegistry', { get: (id: string) => id === project.id ? workspace : undefined } as never);
+  const workspace = { defaultEnvironmentId: 'env', mainDirectory: project.rootPath, sessionIds: attached, attachSession: async (sessionId: string) => { attached.push(sessionId); } };
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => workspace.mainDirectory }, get: (id: string) => id === project.id ? workspace : undefined } as never);
   const runtime = new WorkforceRuntime(ctx, store, new Map([['fixture-required', { id: 'fixture-required', name: 'Required role method', description: 'Required skill', path: '/fixture/SKILL.md', content: 'ROLE_SKILL_SENTINEL' }]]), config, knowledge);
   const nativeHandles: AgentHandle[] = [];
   const createNative = async () => {
@@ -168,9 +168,20 @@ test('parallel delegation and consultation share one admission limit', async t =
   assert.equal(f.store.snapshot().runs.length, 2);
 });
 
+test('an existing native session stays in its old directory after reordering and cannot mix delivery roots', async t => {
+  const f = await fixture(t, [() => text('must not reach the model')]);
+  const before = f.store.snapshot();
+  f.workspace.mainDirectory = join(f.root, 'other-project');
+  await f.send('do not mix old and new roots');
+  assert.equal(f.adapter.requests.length, 0);
+  assert.deepEqual(f.store.snapshot(), before);
+  assert.match(JSON.stringify(f.native.session.snapshotEvents()), /新建对话或恢复原主目录/);
+  assert.equal(f.ctx.workingDirectory.get(f.native.session), f.root);
+});
+
 test('a stale inherited Chat workflow cannot reserve an owner or reach a model even when a caller bypasses host routing', async t => {
   const f = await fixture(t, [() => text('must not execute a Chat workflow')]);
-  f.workspace.path = join(f.root, 'Chat');
+  f.workspace.mainDirectory = join(f.root, 'Chat');
   const before = f.store.snapshot();
   await f.send('ordinary Chat text must not run the inherited workflow');
   assert.equal(f.adapter.requests.length, 0);

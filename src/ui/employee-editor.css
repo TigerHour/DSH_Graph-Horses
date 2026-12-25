@@ -123,3 +123,14 @@
   .wf-root .wf-employee-editor .wf-module-content { padding: 10px 12px; }
   .wf-root .wf-employee-editor .wf-employee-save-state { display: none; }
 }
+
+/* Keep all four sections discoverable in a narrow native panel. */
+@container graph-horses (max-width: 470px) {
+  .wf-root .wf-employee-editor .wf-module-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 12px;
+    padding-inline: 12px;
+  }
+  .wf-root .wf-employee-editor .wf-module-tabs button { white-space: normal; overflow-wrap: anywhere; }
+}

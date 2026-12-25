@@ -1,5 +1,10 @@
 /** Host error messages are translated at display time; original persisted records are untouched. */
 export const errorsEn: Record<string, string> = {
+  '此对话仍在其他目录，请在当前主目录新建对话或恢复原主目录': 'This conversation is in another directory. Start a new one in the current main directory or restore the original main directory.',
+  '工作区主目录不可用，请检查 DSH 项目设置': 'The main directory is unavailable. Check the project settings in DSH.',
+  '项目工作区已经移除，请重新选择项目': 'The workspace was removed. Select a project again.',
+  '工作区主目录已更改，请检查原目录的交付物并重新提交任务': 'The main directory changed. Check deliverables in the original directory before resubmitting the task.',
+  '任务已结束，请重新提交任务': 'This task has ended. Submit it again.',
   'Chat 工作区不提供工作流服务，请通过 @ 调用独立员工': 'Workflows are unavailable in Chat. Use @ to call an independent employee.',
   'Chat 工作区不提供工作流服务': 'Workflows are unavailable in Chat.',
   'Chat 只调用独立员工，请从自由职业人库选择': 'Chat supports independent employees. Choose a role from the freelancer library.',

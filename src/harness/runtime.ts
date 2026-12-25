@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { relative } from 'node:path';
 import type { Context } from '@deepseek-ai/cordis';
 import { installModelSelection, type Agent, type AgentHandle, type ModelSelection } from '@deepseek-ai/dsh-agent';
 import { createUserMessage, ReasoningEffortId, type StreamChunk } from '@deepseek-ai/dsh-llm';
@@ -30,7 +31,7 @@ import { WorkService } from '../work/service.js';
 import type { KnowledgeEngine } from '../knowledge/engine.js';
 import { A_ACTIVATION_REASONS, createContextPacket, DEFAULT_CONTEXT_LIMITS, type AActivationReason, type ContextCursor, type ContextDocument, type ContextLimits, type ContextPacket } from '../knowledge/context.js';
 import { compactKnowledgeSurface } from './knowledge-surface.js';
-import { conversationWorkflowsEnabled } from './workspace-policy.js';
+import { conversationWorkflowsEnabled, directoryAllowsWorkflows, workspaceDirectory } from './workspace-policy.js';
 
 export { matchesPath } from '../domain/path-policy.js';
 export { resolveProjectPath } from './run-artifacts.js';
@@ -49,7 +50,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   knowledgeAReadMax: DEFAULT_CONTEXT_LIMITS.aRead, knowledgeAActiveMax: DEFAULT_CONTEXT_LIMITS.aActive, knowledgeTotalMax: DEFAULT_CONTEXT_LIMITS.total,
 };
 export interface RunRequest extends CreateRunInput { sourceSessionId?: string }
-type LiveRun = { handle?: AgentHandle; externalAgent?: Agent; externalEvents?: SessionEvent[]; conversation?: ConversationWorkflowView;
+type LiveRun = { readonly directory: string; handle?: AgentHandle; externalAgent?: Agent; externalEvents?: SessionEvent[]; conversation?: ConversationWorkflowView;
   promise: Promise<void>; controller: AbortController; rootId: string; steps: number; timedOut?: boolean; usedMemory?: boolean; knowledgeLimits?: ContextLimits; overview?: ContextPacket; activityStage?: RunActivity['stage'] };
 
 /** Project business services supplement the inherited native tool catalogue. */
@@ -233,7 +234,7 @@ export class WorkforceRuntime {
         const sessionId = resident?.sessionId ?? view!.sessionId;
         if (resident) {
           const workspace = this.ctx.workspaceRegistry.get(WorkspaceId(projectId));
-          if (!workspace || conversationWorkflowsEnabled(workspace)) throw new Error('仅 Chat 对话支持常驻独立员工');
+          if (!workspace || conversationWorkflowsEnabled(workspace, this.ctx.workspaceRegistry.environments)) throw new Error('仅 Chat 对话支持常驻独立员工');
         } else this.assertWorkflowProject(projectId);
         signal?.throwIfAborted();
         if (sessionId !== agent.id || !this.ctx.workspaceRegistry.get(WorkspaceId(projectId))?.sessionIds.includes(agent.id)) throw new Error('对话不属于当前项目');
@@ -254,13 +255,15 @@ export class WorkforceRuntime {
           if (!current?.instanceId || !current.owner || !current.currentStepId || current.unavailableReason) throw new Error(current?.unavailableReason ?? '请先选择工作流及当前步骤');
           if (current.instanceId !== view!.instanceId || current.currentStepId !== view!.currentStepId || current.owner.id !== view!.owner?.id) throw new Error('工作流或步骤已切换，请重新发送消息');
         }
+        const directory = this.currentDirectory(projectId);
+        this.assertConversationDirectory(agent, directory);
         run = await this.store.createRun({ projectId, employeeId: temporary?.employeeId ?? binding?.employee?.id ?? current!.owner!.id,
           request: requestText.trim() || '用户在本轮提交了附件，请根据原生对话中的资料处理。',
           ...(temporary ? { conversationEmployee: { sessionId: agent.id, mode: 'execute', invocation: 'temporary', turnKey, employeeVersion: temporary.employeeVersion } }
             : binding ? { conversationEmployee: { sessionId: agent.id, mode: binding.conversationEmployee!.mode, bindingVersion: binding.conversationEmployee!.version } }
             : { conversationWorkflow: { instanceId: current!.instanceId!, stepId: current!.currentStepId! } }) });
         const completed = new Promise<void>(resolve => { resolveLive = resolve; });
-        live = { externalAgent: agent, externalEvents: [],
+        live = { directory, externalAgent: agent, externalEvents: [],
           conversation: current, rootId: run.id, controller: new AbortController(), steps: 0, promise: completed, activityStage: 'preparing-model' };
         this.live.set(run.id, live); this.sourceSessions.set(run.id, agent.id);
         await this.store.updateRun(run.id, { sessionId: agent.id, status: 'running', startedAt: new Date().toISOString(), activity: { stage: 'preparing-model', since: new Date().toISOString() } });
@@ -287,7 +290,7 @@ export class WorkforceRuntime {
       ownedLive.externalEvents = [...await initialEvents, ...ownedLive.externalEvents!];
       controller.signal.throwIfAborted();
       if (this.ctx.agents.turnBoundaryOf(agent.session).openTurnStartSeq !== admittedRun.openTurnStartSeq) throw new Error('该原生对话轮次已经结束');
-      const project = this.store.snapshot().projects.find(project => project.id === ownedRun.projectId)!;
+      const directory = this.projectRoot(ownedRun);
       this.authorities(ownedRun);
       const configuredModel = ownedRun.employeeSnapshot.modules.model;
       if (modelSelection && configuredModel.mode === 'override' && (configuredModel.provider !== modelSelection.provider || configuredModel.model !== modelSelection.model
@@ -351,7 +354,7 @@ export class WorkforceRuntime {
       const injectedMemories = [...memories];
       if (!consult) await this.updateActivity(ownedRun.id, 'preparing-skills');
       const requiredSkills = consult ? [] : await Promise.all(employee.modules.capabilities.skills.filter(skill => skill.usage !== 'preferred')
-        .map(skill => resolveEmployeeSkill(agent.ctx, this.skills, skill.id, project.rootPath, controller.signal, agent)));
+        .map(skill => resolveEmployeeSkill(agent.ctx, this.skills, skill.id, directory, controller.signal, agent)));
       if (requiredSkills.length) prompt += `\n\n本轮已载入的必备 Skill：\n${requiredSkills.join('\n\n')}`;
       controller.signal.throwIfAborted();
       let finishing: Promise<void> | undefined;
@@ -433,7 +436,7 @@ export class WorkforceRuntime {
       if (this.live.has(run.id) || run.status !== 'queued') return run;
       if ((flow && flow.status === 'cancelled') || (task && task.status === 'cancelled')) return this.store.updateRun(run.id, { status: 'cancelled', finishedAt: new Date().toISOString() });
       if (task && task.status !== 'running') throw new Error('项目任务尚未登记为运行状态');
-      return this.schedule(run);
+      return this.schedule(run, this.currentDirectory(run.projectId));
     });
     this.admission = admitted.then(() => undefined, () => undefined);
     return admitted;
@@ -460,18 +463,19 @@ export class WorkforceRuntime {
       if (state.runs.some(active => active.projectId === input.projectId && active.employeeId === input.employeeId
         && this.live.has(active.id) && !this.live.get(active.id)?.externalAgent)) throw new Error('目标员工正在执行或等待其他独立工作，请选择空闲员工或稍后重新委派');
     }
+    const directory = this.currentDirectory(input.projectId);
     const run = await this.store.createRun(input);
     if (input.sourceSessionId) this.sourceSessions.set(run.id, input.sourceSessionId);
-    return this.schedule(run, parent);
+    return this.schedule(run, directory, parent);
   }
 
-  private schedule(run: WorkforceRun, parent?: WorkforceRun): WorkforceRun {
+  private schedule(run: WorkforceRun, directory: string, parent?: WorkforceRun): WorkforceRun {
     const rootId = parent ? this.live.get(parent.id)!.rootId : run.id;
     const controller = new AbortController();
     const key = `${run.projectId}/${run.employeeId}`;
     const before = this.tails.get(key) ?? Promise.resolve();
     // Creation is immediately visible; one employee's independent tasks execute FIFO.
-    const live: LiveRun = { rootId, controller, steps: 0, promise: Promise.resolve() };
+    const live: LiveRun = { rootId, directory, controller, steps: 0, promise: Promise.resolve() };
     this.live.set(run.id, live);
     live.promise = before.catch(() => undefined).then(() => this.execute(run, live)).finally(() => {
       this.live.delete(run.id);
@@ -524,11 +528,23 @@ export class WorkforceRuntime {
 
   private requireRun(id: string): WorkforceRun { return requireRun(this.store.snapshot().runs, id); }
 
-  private assertWorkflowProject(projectId: string): void {
+  private currentDirectory(projectId: string): string {
     const workspace = this.ctx.workspaceRegistry.get(WorkspaceId(projectId));
-    const project = this.store.listProjects().find(item => item.id === projectId);
-    const path = workspace?.path ?? project?.rootPath;
-    if (!path || !conversationWorkflowsEnabled({ path })) throw new Error('Chat 工作区不提供工作流服务，请通过 @ 调用独立员工');
+    if (!workspace) throw new Error('项目工作区已经移除，请重新选择项目');
+    return workspaceDirectory(workspace, this.ctx.workspaceRegistry.environments);
+  }
+
+  // Reordering a DSH environment leaves existing sessions in their original
+  // checkout. Never combine their native tools with a different delivery root.
+  private assertConversationDirectory(agent: Agent, directory: string): void {
+    const cwd = agent.ctx.get('workingDirectory')?.get(agent.session) ?? agent.session.header.cwd;
+    if (cwd && relative(directory, cwd) !== '') {
+      throw new Error('此对话仍在其他目录，请在当前主目录新建对话或恢复原主目录');
+    }
+  }
+
+  private assertWorkflowProject(projectId: string): void {
+    if (!directoryAllowsWorkflows(this.currentDirectory(projectId))) throw new Error('Chat 工作区不提供工作流服务，请通过 @ 调用独立员工');
   }
 
   /** Snapshot and live authority must allow each action throughout the delegation ancestry. */
@@ -536,7 +552,12 @@ export class WorkforceRuntime {
     const employees = state.employees;
     return [run, ...parents].flatMap(attempt => {
       if (attempt.workflow || attempt.conversationWorkflow) this.assertWorkflowProject(attempt.projectId);
-      const external = this.live.get(attempt.id)?.externalAgent;
+      const live = this.live.get(attempt.id);
+      if (live && this.currentDirectory(attempt.projectId) !== live.directory) {
+        throw new Error('工作区主目录已更改，请检查原目录的交付物并重新提交任务');
+      }
+      const external = live?.externalAgent;
+      if (live && external) this.assertConversationDirectory(external, live.directory);
       if (external && !this.ctx.workspaceRegistry.get(WorkspaceId(run.projectId))?.sessionIds.includes(external.id)) throw new Error('当前对话已不属于该项目');
       if (attempt.workflow && state.workflowRuns?.find(flow => flow.id === attempt.workflow!.workflowRunId)?.status === 'cancelled') throw new Error('所属工作流已取消');
       if (attempt.workTaskId) {
@@ -547,7 +568,7 @@ export class WorkforceRuntime {
       if (attempt.conversationEmployee) {
         const link = attempt.conversationEmployee;
         const workspace = this.ctx.workspaceRegistry.get(WorkspaceId(attempt.projectId));
-        if (!workspace || conversationWorkflowsEnabled(workspace)) throw new Error('常驻对话已不属于 Chat 工作区');
+        if (!workspace || conversationWorkflowsEnabled(workspace, this.ctx.workspaceRegistry.environments)) throw new Error('常驻对话已不属于 Chat 工作区');
         if (link.invocation === 'temporary') {
           const target = employees.find(employee => employee.id === attempt.employeeId && employee.projectId === attempt.projectId);
           const start = external && this.ctx.agents.turnBoundaryOf(external.session).openTurnStartSeq;
@@ -660,7 +681,7 @@ export class WorkforceRuntime {
       const employee = run.employeeSnapshot;
       await this.updateActivity(run.id, 'preparing-model');
       this.authorities(run);
-      const project = this.store.snapshot().projects.find(item => item.id === run.projectId)!;
+      const directory = live.directory;
       const selection = await abortable(this.resolveModel(run), live.controller.signal);
       const modelInfo = await abortable(this.ctx.llm.resolveModelInfo(selection.provider, selection.model, live.controller.signal), live.controller.signal);
       const contextWindow = modelInfo.context?.contextWindow;
@@ -725,14 +746,15 @@ export class WorkforceRuntime {
       const injectedKnowledgeMemories = managedKnowledge ? this.store.listMemories(run.projectId, run.employeeId).filter(memory => knowledgeEmployee!.modules.knowledge[memory.scope === 'project' ? 'projectMemory' : 'employeeMemory']) : [];
       prompt += '\n\n每项工作通过工具读取或提交真实成果，不能虚构操作、同事或执行结果。引用保留 library、条目 ID、版本和原文行号；部分行还必须保留列号。区分“当前上下文缺资料，需要继续检索”和“资料已读，但结论仍需新的实验或人工验证”。完成后给出交付摘要，任务将进入待验收。';
       await this.store.updateRun(run.id, { status: 'running', startedAt: new Date().toISOString() });
-      live.handle = await this.ctx.agents.create({ sessionId, meta: { cwd: project.rootPath, ...(nativeContext.presetId ? { agentPreset: nativeContext.presetId } : {}), ...(run.parentRunId ? { parentSession: SessionId(this.requireRun(run.parentRunId).sessionId!), origin: 'subagent' as const, delegationDepth: parents.length } : {}) }, agentOptions: { ...selection, maxTokens: outputReserve }, signal: live.controller.signal,
+      this.authorities(run);
+      live.handle = await this.ctx.agents.create({ sessionId, meta: { cwd: directory, ...(nativeContext.presetId ? { agentPreset: nativeContext.presetId } : {}), ...(run.parentRunId ? { parentSession: SessionId(this.requireRun(run.parentRunId).sessionId!), origin: 'subagent' as const, delegationDepth: parents.length } : {}) }, agentOptions: { ...selection, maxTokens: outputReserve }, signal: live.controller.signal,
         setup: async (agentCtx, agent) => {
           const contextEvents: SessionEvent[] = [];
           agentCtx.on('session/event', (session, event) => { if (session.id === sessionId) contextEvents.push(event); });
           await applyNativeEmployeeContext(this.ctx, agentCtx, agent, nativeContext);
           await this.updateActivity(run.id, 'preparing-skills');
           const requiredSkills = await Promise.all(employee.modules.capabilities.skills.filter(skill => skill.usage !== 'preferred').map(skill =>
-            resolveEmployeeSkill(agentCtx, this.skills, skill.id, project.rootPath, live.controller.signal, agent)));
+            resolveEmployeeSkill(agentCtx, this.skills, skill.id, directory, live.controller.signal, agent)));
           if (requiredSkills.length) prompt += `\n\n本工作单已载入的必备 Skill：\n${requiredSkills.join('\n\n')}`;
           // Roles are logged operational context. A native preset may own a
           // complete system prompt; an employee must not replace or conflict
@@ -749,7 +771,7 @@ export class WorkforceRuntime {
             agentCtx.tools.register(this.createSkillTool(run));
             const registry = agentCtx.get('skills');
             if (registry) {
-              const summaries = await registry.list({ cwd: project.rootPath, signal: live.controller.signal, scope: agent });
+              const summaries = await registry.list({ cwd: directory, signal: live.controller.signal, scope: agent });
               prompt += `\n\n原生可用 Skill 目录（按任务需要加载）：${JSON.stringify(summaries.filter(skill => skill.invocation.modelInvocable).map(skill => ({ name: skill.name, description: skill.description })))}`;
             }
           }
@@ -794,8 +816,10 @@ export class WorkforceRuntime {
       if (live.controller.signal.aborted) { abort(); live.controller.signal.throwIfAborted(); }
       const workspace = this.ctx.workspaceRegistry.get(WorkspaceId(run.projectId));
       if (!workspace) throw new Error('项目工作区已经移除，不能发布员工会话');
+      this.authorities(run);
       await workspace.attachSession(sessionId);
       live.controller.signal.throwIfAborted();
+      this.authorities(run);
       // A published sessionId is a navigable native session, never a creation reservation.
       await this.store.updateRun(run.id, { sessionId });
       live.controller.signal.throwIfAborted();
@@ -827,7 +851,11 @@ export class WorkforceRuntime {
     }
   }
 
-  private projectRoot(run: WorkforceRun): string { return this.store.snapshot().projects.find(project => project.id === run.projectId)!.rootPath; }
+  private projectRoot(run: WorkforceRun): string {
+    const live = this.live.get(run.id);
+    if (!live) throw new Error('任务已结束，请重新提交任务');
+    return live.directory;
+  }
 
   private createSkillTool(owner: WorkforceRun | (() => WorkforceRun)): ToolDefinition {
     const schema = objectSchema({ name: str });

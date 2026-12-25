@@ -1,11 +1,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { access, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { applyPurge, planPurge, pluginName } from '../scripts/purge-profile.mjs';
+import { harnessVersion } from '../integration/harness-baseline.mjs';
+
+test('Desktop launcher forwards exact CLI arguments, handles spaces in paths and rejects a different host', async t => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'Desktop 验收 & test '));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const windows = process.platform === 'win32';
+  const cli = resolve(dir, windows ? 'dsh.cmd' : 'dsh');
+  const tarball = resolve(dir, 'Test Plugin (1).tgz');
+  await writeFile(tarball, 'local invocation fixture');
+  await writeFile(cli, windows
+    ? '@echo off\r\nsetlocal DisableDelayedExpansion\r\nnode "%~dp0args.cjs" %*\r\n'
+    : '#!/bin/sh\nexec node "$(dirname "$0")/args.cjs" "$@"\n', { mode: 0o700 });
+  await writeFile(resolve(dir, 'args.cjs'), "const args = process.argv.slice(2); console.log(args[0] === '--version' ? process.env.TEST_VERSION : JSON.stringify(args))");
+  const run = (version: string, file = tarball) => spawnSync(process.execPath, ['scripts/plugin.mjs', 'install', file, '--profile', 'desktop', '--home', dir, '--dsh-command', cli], {
+    encoding: 'utf8', env: { ...process.env, TEST_VERSION: version }, windowsHide: true,
+  });
+  const ok = run(harnessVersion);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout.split(/\r?\n/)[0]!), ['plugin', '--profile', 'desktop', 'add', tarball,
+    '--config.auto-install-peers=false', '--config.strict-peer-dependencies=false', '--ignore-scripts']);
+  const mismatch = run('0.0.1');
+  assert.notEqual(mismatch.status, 0);
+  assert.match(mismatch.stderr, /需要官方 Desktop/);
+  if (windows) {
+    const unsafe = resolve(dir, 'test%TEMP%.tgz');
+    await writeFile(unsafe, 'local invocation fixture');
+    const refused = run(harnessVersion, unsafe);
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /百分号/);
+  }
+});
 
 async function linkProtectedEntry(target: string, path: string) {
   try { await symlink(target, path); }

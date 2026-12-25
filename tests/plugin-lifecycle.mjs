@@ -13,6 +13,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
+import { textPdf, textDocx } from './fixtures/knowledge-documents.ts';
 import { checkHost } from '../integration/check-host.mjs';
 import { resolveCliInstallation } from '../integration/harness-baseline.mjs';
 import { authenticateWeb, redactWebAuth } from '../integration/web-auth.mjs';
@@ -334,6 +335,23 @@ try {
   fixtureModules.capabilities.skills=fixtureModules.capabilities.skills.map((skill,index)=>({...skill,usage:index===0?'required':'preferred',...(index===0?{}:{useWhen:'本工作单涉及该岗位业务时'})}));
   fixtureModules.capabilities.tools=[{id:'read',description:'优先读取来源资料',useWhen:'需要核对项目事实时'}];
   source=(await command('template.save',{id:source.id,name:source.name,description:source.description,status:source.status,modules:fixtureModules},{expectedVersion:source.version})).result;
+  // Exercise the installed parser executable, including its dependency resolution
+  // through the profile. No fixture documents are bundled into the package.
+  const samplesToRead = [
+    { name: 'delivery.pdf', bytes: textPdf('PDF isolation verified'), text: 'PDF isolation verified' },
+    { name: 'delivery.docx', bytes: textDocx('DOCX 原文保留与解析'), text: 'DOCX 原文保留与解析' },
+  ];
+  const added = await post('/digital-workers/api/knowledge/upload', {
+    target: { scope: 'template', employeeId: source.id, library: 'employee' },
+    files: samplesToRead.map(({name,bytes}) => ({ name, base64: bytes.toString('base64') })),
+  });
+  assert.equal(added.uploaded.length, 2);
+  for (const sample of samplesToRead) {
+    const reading = added.library.sources.find(s => s.title === sample.name);
+    assert.ok(reading?.text.includes(sample.text), sample.name);
+    assert.equal(reading.extraction.format, sample.name.split('.').pop());
+  }
+  report.checks.push('installed parser processes extract actual PDF and DOCX files through the authenticated API without affecting host availability');
   const {result:employees}=await command('project.employees.create',{projectId:workspace.workspaceId,employees:[{key:'architect',templateId:source.id,templateVersion:source.version,name:'验收架构师'}]});
   assert.deepEqual(employees[0].modules.capabilities,fixtureModules.capabilities,'employee installation must preserve required/preferred Skill routing and tool preferences');
   await command('memory.save',{projectId:workspace.workspaceId,employeeId:employees[0].id,scope:'employee',title:'安装卸载验收记忆',content:'此项目采用模块化边界，重新安装后必须保留。',source:{kind:'user-confirmed',reference:'本地隔离验收数据'}});
@@ -391,6 +409,34 @@ try {
   for(let batch=0;batch<10;batch++)await Promise.all(Array.from({length:8},measure));
   const summarize=values=>{const sorted=values.toSorted((a,b)=>a-b);return {samples:values.length,p50Ms:sorted[Math.ceil(values.length*.5)-1],p95Ms:sorted[Math.ceil(values.length*.95)-1],maxMs:sorted.at(-1)};};
   report.apiPerformance={scope:'Authenticated loopback state API; no model calls; populated lifecycle fixture',stateBytes:Buffer.byteLength(JSON.stringify(await snapshot())),sequential:summarize(sequential),concurrent:{concurrency:8,...summarize(samples),requestsPerSecond:samples.length*1000/(performance.now()-batchStart)}};
+  const newSession = await post('/api/session/create', { type: 'client-request', rpcId: randomUUID(),
+    method: 'session/create', payload: { args: { request: { workspaceId: workspace.workspaceId } } } });
+  assert.equal(newSession.result.ok, true);
+  const mentionPath = '/digital-workers/api/mention-roster?sessionId=' + encodeURIComponent(newSession.result.value.sessionId);
+  const measureProjection = async (path, validate) => {
+    assert.equal((await fetch(base + path)).status, 401);
+    const timings = [];
+    let bytes;
+    for (let i=0; i<30; i++) {
+      const start = performance.now();
+      const response = await fetch(base + path, { headers: { Cookie: cookie } });
+      assert.equal(response.status, 200);
+      const body = await response.text();
+      timings.push(performance.now() - start);
+      validate(JSON.parse(body));
+      bytes = Buffer.byteLength(body);
+      assert.ok(bytes < report.apiPerformance.stateBytes);
+    }
+    return { bytes, ...summarize(timings) };
+  };
+  report.apiPerformance.mentionRoster = await measureProjection(mentionPath, rows => {
+    assert.ok(rows.some(row => row.id === employees[0].id));
+    assert.ok(rows.every(row => row.projectId === workspace.workspaceId && !('modules' in row)));
+  });
+  report.apiPerformance.handoffSessions = await measureProjection('/digital-workers/api/handoff-sessions', ids => {
+    assert.ok(Array.isArray(ids) && ids.every(id => typeof id === 'string'));
+  });
+  report.checks.push('authenticated menu and startup reads return scoped projections and require no full workspace transfer');
   const baseline=afterKnowledgeSwitch;const hash=await digest();
   report.checks.push('tarball installed through DSH; isolated employee, memory, project workflow and failed attempt created without an external model request');
   await pause('installed');

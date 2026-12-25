@@ -1,3 +1,5 @@
+import { handoffSessionIds, isLegacyStandaloneRun } from './conversation-session.js';
+import { mentionRoster } from './mention-roster.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, realpath, rename, stat, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -75,7 +77,17 @@ export class WorkforceStore {
   }
 
   get revision(): number { return this.state.revision; }
-  /** Project synchronization must not copy every employee, memory and historical run. */
+  listHandoffSessions(): string[] { return handoffSessionIds(this.state.runs); }
+
+  /** A completed standalone root can return to native conversation routing. */
+  isDeliverySession(sessionId: string): boolean {
+    return this.state.runs.some(run => run.sessionId === sessionId
+      && (run.parentRunId || run.workflow || run.workTaskId
+        || (isLegacyStandaloneRun(run) && ['queued', 'running', 'blocked'].includes(run.status))));
+  }
+
+  /** Lookups must not copy every employee, memory and historical run. */
+  listMentions(projectId: string, standaloneOnly: boolean) { return mentionRoster(this.state, projectId, standaloneOnly); }
   listProjects(): WorkforceState['projects'] { return clone(this.state.projects); }
   async reorderLibrary(input: ReorderLibraryInput, options: MutationOptions = {}): Promise<void> {
     input = clone(input);

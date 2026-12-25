@@ -249,7 +249,7 @@ test('production HTTP removal validates versions, target membership and origin, 
   ctx.provide('tools', { getAll: () => [], guard: () => () => undefined } as never);
   ctx.provide('systemPrompt', { context: () => () => undefined } as never);
   ctx.provide('agents', { get: () => undefined, list: () => [] } as never);
-  ctx.provide('workspaceRegistry', { list: () => [{ id: project.id, title: project.name, path: root, sessionIds: [] }] } as never);
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => project.rootPath }, list: () => [{ id: project.id, title: project.name, defaultEnvironmentId: 'project-env', sessionIds: [] }] } as never);
   t.after(async () => {
     await ctx.fiber.dispose(); server.closeAllConnections();
     await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()));

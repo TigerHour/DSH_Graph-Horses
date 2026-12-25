@@ -1,6 +1,6 @@
 # 发布与复核
 
-市场源使用 DSH 官方[格式 1](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/user/guide/plugin-market.zh.md)。发布工具只在本仓库运行。它不向任何用户 profile 写入索引，也没有常驻更新进程。每个来源保留自己的升级路径。
+市场源使用 DSH 官方[格式 1](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-alpha.1/docs/user/guide/plugin-market.zh.md)。发布工具只在本仓库运行。它不向任何用户 profile 写入索引，也没有常驻更新进程。每个来源保留自己的升级路径。
 
 ## 1. 准备同一份归档
 
@@ -15,7 +15,7 @@ mkdir -p artifacts
 npm pack --pack-destination artifacts
 ```
 
-将通过验收的归档与 `.tgz.sha256` 存入 `releases/v<构建标识>/`。本次标识为 `0.3.0-dsh-rc.4`。校验文件每行使用小写 SHA-256、两个空格和文件名。旧构建和标签保持不变。
+将通过验收的归档与 `.tgz.sha256` 存入 `releases/v<构建标识>/`。本次标识为 `0.4.0-dsh-alpha.1`。校验文件每行使用小写 SHA-256、两个空格和文件名。旧构建和标签保持不变。
 
 ## 2. 核对安装物
 
@@ -29,17 +29,17 @@ npm pack --pack-destination artifacts
 | `node tests/ui/conversation-workflow-official.e2e.mjs` | 同一归档的项目工作流。设置 `WORKFORCE_LOCALE_UI=1` 可增加语言切换 |
 | `npm run test:market` | 设置 `WORKFORCE_MARKET_ARCHIVE`，使用回环测试仓库验证该归档的安装与移除，不会发布到公共 npm |
 
-从归档内源码和锁独立重建并核对哈希。在 [验收记录](../integration/verification-0.3.0-dsh-rc.4.json) 中登记实际检查结果。公开记录不要包含本地绝对路径、密钥、浏览器登录链接或模型凭据。
+从归档内源码和锁独立重建并核对哈希。在 [验收记录](../integration/verification-0.4.0-dsh-alpha.1.json) 中登记实际检查结果。公开记录不要包含本地绝对路径、密钥、浏览器登录链接或模型凭据。
 
 ## 3. 生成固定 Git 来源
 
 ```sh
-node scripts/market-bundle.mjs releases/v0.3.0-dsh-rc.4/dsh-plugin-composable-workforce-0.3.0.tgz
+node scripts/market-bundle.mjs releases/v0.4.0-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.0.tgz
 ```
 
 此命令通过临时 Git 索引创建仅供分发的提交，返回 `commit` 和 `publishTimestamp`，不切换分支、不更新引用、不推送。分发树由归档内容、从随包锁还原的 `package-lock.json` 及固定字节的 `.gitattributes` 构成。Git 安装无需构建 Harness。
 
-将输出写入本次验收记录的 `market` 字段，用全新标签 `bundle-v0.3.0-dsh-rc.4` 保留该提交。`npm run market:refresh` 会根据验收记录、包内中英文元数据和历史索引生成 `index.json` 及图标，使用 DSH 官方解析器检查推荐顺序、来源与安装参数。`npm run market:check` 校验 Git 索引与构建身份。若本次验收记录已包含 `market.npm`，还会离线核对 npm 索引摘要、发布时间、registry 和安装包身份。校验需要本次分发提交，浅克隆须先获取对应标签。
+将输出写入本次验收记录的 `market` 字段，用全新标签 `bundle-v0.4.0-dsh-alpha.1` 保留该提交。`npm run market:refresh` 会根据验收记录、包内中英文元数据和历史索引生成 `index.json` 及图标，使用 DSH 官方解析器检查推荐顺序、来源与安装参数。`npm run market:check` 校验 Git 索引与构建身份。若本次验收记录已包含 `market.npm`，还会离线核对 npm 索引摘要、发布时间、registry 和安装包身份。校验需要本次分发提交，浅克隆须先获取对应标签。
 
 先发布已验收的分发标签，再以本地索引运行 `npm run test:market`。该检查通过官方市场和插件管理器安装固定提交，重启并验证更新方式，在仅回环可见的临时索引中模拟后续可用版本，最后移除插件与索引。
 
@@ -55,6 +55,6 @@ node scripts/market.mjs verify-npm
 
 将发布元数据、归档摘要和 `market/npm.json` 的 SHA-256 记入本次验收记录的 `market.npm`，再运行 `npm run market:check`。
 
-将本次更新的索引、校验文件和验收记录随源码提交至 `main`，使用独立的 `v0.3.0-dsh-rc.4` 源码标签。发布后设置 `WORKFORCE_MARKET_URL` 为公网索引地址，再运行 `npm run test:market`。检查 npm 来源时还要将 `WORKFORCE_MARKET_FILE` 设为 `market/npm.json`。公网测试会在安装前检查发现页的中英文详情是否与验收归档一致。不要同时设置 `WORKFORCE_MARKET_ARCHIVE`。
+将本次更新的索引、校验文件和验收记录随源码提交至 `main`，使用独立的 `v0.4.0-dsh-alpha.1` 源码标签。发布后设置 `WORKFORCE_MARKET_URL` 为公网索引地址，再运行 `npm run test:market`。检查 npm 来源时还要将 `WORKFORCE_MARKET_FILE` 设为 `market/npm.json`。公网测试会在安装前检查发现页的中英文详情是否与验收归档一致。不要同时设置 `WORKFORCE_MARKET_ARCHIVE`。
 
 后续兼容版本随发布命令更新对应的索引。DSH 默认缓存成功读取的索引 10 分钟，手动刷新会重新获取。用户确认后由 DSH 下载安装，插件自身不会在后台改写宿主或 profile。

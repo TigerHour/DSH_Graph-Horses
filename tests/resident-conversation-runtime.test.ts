@@ -84,8 +84,8 @@ async function fixture(t: TestContext) {
       return { ...candidate, content: `RESIDENT_REQUIRED_SKILL_BODY_SENTINEL\n${skill.content}` }; },
   }));
   const handles: AgentHandle[] = [], attached: string[] = [], errors: unknown[] = [], streams: Array<{ id: string; type: string }> = [];
-  const workspace = { path: projectRoot, sessionIds: attached, attachSession: async (id: string) => { attached.push(id); } };
-  ctx.provide('workspaceRegistry', { get: (id: string) => id === project.id ? workspace : undefined } as never);
+  const workspace = { defaultEnvironmentId: 'env', mainDirectory: project.rootPath, sessionIds: attached, attachSession: async (id: string) => { attached.push(id); } };
+  ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => workspace.mainDirectory }, get: (id: string) => id === project.id ? workspace : undefined } as never);
   const runtime = new WorkforceRuntime(ctx, store, skills, {}, knowledge);
   const temporaryTargets = new Map<string, { templateId: string; expectedTargetVersion: number }>();
   let eventReads = 0;
