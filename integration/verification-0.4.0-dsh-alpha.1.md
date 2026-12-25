@@ -46,3 +46,15 @@ DSH 根据宿主版本筛选第三方索引。两个索引分别跟随 Git 提�
 发布前通过双索引本地兼容性检查。隔离的 npm 源经过 DSH 原生安装、重启、详情、更新检查、卸载和移除索引测试，429 个文件与归档逐字节一致。两个索引均排除历史占位版本。
 
 2026-12-25 11:37:33 UTC，[npm 0.4.0](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.4.0) 正式可用。本次发布验证了 `latest`、引擎版本、运行时依赖和完整性。匿名下载的[公开归档](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.0.tgz) 与交付包逐字节相同。通过 DSH 拉取 Git 分发提交，两个语言的详情、429 个文件、更新来源和卸载均通过。隔离的后续版本模拟验证了 Git 更新提示和不兼容版本过滤。
+
+## 公网安装复测
+
+从 GitHub 匿名克隆 [main 的发布提交](https://github.com/TigerHour/DSH_Graph-Horses/commit/c8932a872fadf8d7668cc9af696058e44ddc20b7)，按锁文件安装依赖并重新构建，所得安装包与 npm 归档的 SHA-256 相同。公开下载的两个索引、图标、包清单、GitHub 安装包及校验文件与仓库内的字节逐一相符。
+
+- 三份官方宿主通过 `pluginMarket/search` 读取两个公网索引，推荐版本与上表完全一致。全部六种组合均排除历史占位版本。旧宿主上的推荐测试只覆盖发现和筛选。
+- `0.4.0-alpha.1` 分别使用 [npm 来源](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) 和 [Git 来源](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) 走完发现、中英文详情、原生安装、重启、鉴权状态读取、更新来源识别、卸载、重启与移除索引。两次安装都对比了 429 个文件，差异为 0。已安装来源分别为 `registry` 和 `git`。
+- 首次请求 GitHub Raw 时两个索引各遇到一次连接超时，使用原地址重新运行后均通过。npm 发布返回受理状态后，首次查询提前结束。后续使用 `verify-npm` 匿名验证成功，全程只提交过一次发布请求。npm 展示页对自动访问返回人机验证，版本确认依据为[公开元数据](https://registry.npmjs.org/dsh-plugin-composable-workforce/0.4.0)、归档下载和原生实装。
+
+## 补充运行环境
+
+[Node.js 26.13.1](https://nodejs.org/en/blog/release/v26.13.1) Windows x64 官方二进制通过 SHA-256 和签名检查。另跑 63 项工作区、候选菜单、知识库、解析器和清理专项测试，全部通过。它们与主测试集有重叠，不计入前述 931 项。 同一发布包在该版本也通过了全部 19 项 Web 生命周期检查，安装、保留数据卸载、重装、完整清理和原生功能均正常。43,645 个宿主程序文件的前后哈希与 Node 24.24.0 验收时一致。

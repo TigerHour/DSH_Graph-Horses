@@ -367,7 +367,28 @@
     "wikiNetwork": [
       "sigma",
       "fallback"
-    ]
+    ],
+    "publicRebuild": {
+      "commit": "c8932a872fadf8d7668cc9af696058e44ddc20b7",
+      "anonymous": true,
+      "coreAutocrlf": false,
+      "sha256": "7a76301e0d626d9d4197edcd4880ae0e633c9a5cc10de6341e40edf7448a810c"
+    },
+    "additionalRuntime": {
+      "node": "26.13.1",
+      "distribution": "https://nodejs.org/dist/v26.13.1/win-x64/node.exe",
+      "sha256": "f5109dc868ec38703ad8f305e0aceece717cb60d4889873f434017af4e96cccb",
+      "authenticode": "Valid",
+      "targetedTests": {
+        "passed": 63,
+        "failed": 0,
+        "skipped": 0
+      },
+      "publicInterfaces": 11,
+      "lifecycle": true,
+      "lifecycleChecks": 19,
+      "hostUnchanged": true
+    }
   },
   "market": {
     "commit": "44e7b12721fb78b50c70211e628a382a6402a359",
@@ -392,6 +413,42 @@
         "official removal, restart, unmounted API and independent index removal"
       ],
       "installedFiles": 429
+    },
+    "online-git": {
+      "target": {
+        "spec": "git+https://github.com/TigerHour/DSH_Graph-Horses.git#44e7b12721fb78b50c70211e628a382a6402a359"
+      },
+      "update": "git",
+      "checks": [
+        "official market recommends the expected compatible bundle and exact install target",
+        "the Discover zh detail page matches the accepted archive",
+        "the Discover en detail page matches the accepted archive",
+        "the installed bundle exposes its localized detail document",
+        "installation, restart, exact artifact digests, private state API and native update method",
+        "local future-version simulation detects a higher compatible Git build and skips incompatible builds",
+        "official removal, restart, unmounted API and independent index removal"
+      ],
+      "installedFiles": 429,
+      "index": "https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json",
+      "indexSha256": "1cbfb11e922af9bf122f1664599f7ab8fccaa4a96cf886fe5be8cec11895eca7"
+    },
+    "online-npm": {
+      "target": {
+        "spec": "dsh-plugin-composable-workforce@0.4.0",
+        "registry": "https://registry.npmjs.org/"
+      },
+      "update": "registry",
+      "checks": [
+        "official market recommends the expected compatible bundle and exact install target",
+        "the Discover zh detail page matches the accepted archive",
+        "the Discover en detail page matches the accepted archive",
+        "the installed bundle exposes its localized detail document",
+        "installation, restart, exact artifact digests, private state API and native update method",
+        "official removal, restart, unmounted API and independent index removal"
+      ],
+      "installedFiles": 429,
+      "index": "https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json",
+      "indexSha256": "2163dfbda576944b1bb448b7b5efdcfed076dca576811c77068e0fa7faf74ad9"
     },
     "npm": {
       "name": "dsh-plugin-composable-workforce",
@@ -461,7 +518,108 @@
           }
         ]
       }
-    ]
+    ],
+    "liveRecommendations": [
+      {
+        "dsh": "0.3.0-rc.4",
+        "source": "public",
+        "results": [
+          {
+            "index": "index.json",
+            "compatible": [
+              "0.3.0"
+            ],
+            "recommended": "0.3.0"
+          },
+          {
+            "index": "npm.json",
+            "compatible": [
+              "0.3.0"
+            ],
+            "recommended": "0.3.0"
+          }
+        ]
+      },
+      {
+        "dsh": "0.3.0-rc.5",
+        "source": "public",
+        "results": [
+          {
+            "index": "index.json",
+            "compatible": [],
+            "recommended": null
+          },
+          {
+            "index": "npm.json",
+            "compatible": [],
+            "recommended": null
+          }
+        ]
+      },
+      {
+        "dsh": "0.4.0-alpha.1",
+        "source": "public",
+        "results": [
+          {
+            "index": "index.json",
+            "compatible": [
+              "0.4.0"
+            ],
+            "recommended": "0.4.0"
+          },
+          {
+            "index": "npm.json",
+            "compatible": [
+              "0.4.0"
+            ],
+            "recommended": "0.4.0"
+          }
+        ]
+      }
+    ],
+    "publicDownloads": [
+      {
+        "path": "market/npm.json",
+        "status": 200,
+        "bytes": 2265,
+        "sha256": "2163dfbda576944b1bb448b7b5efdcfed076dca576811c77068e0fa7faf74ad9"
+      },
+      {
+        "path": "market/index.json",
+        "status": 200,
+        "bytes": 2423,
+        "sha256": "1cbfb11e922af9bf122f1664599f7ab8fccaa4a96cf886fe5be8cec11895eca7"
+      },
+      {
+        "path": "market/icon.svg",
+        "status": 200,
+        "bytes": 697,
+        "sha256": "aa739e807ca61f81053690a49c2d19c68d066bcf64b69ee445eacb4b511bedd1"
+      },
+      {
+        "path": "releases/v0.4.0-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.0.tgz",
+        "status": 200,
+        "bytes": 1363967,
+        "sha256": "7a76301e0d626d9d4197edcd4880ae0e633c9a5cc10de6341e40edf7448a810c"
+      },
+      {
+        "path": "releases/v0.4.0-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.0.tgz.sha256",
+        "status": 200,
+        "bytes": 108,
+        "sha256": "09b43137ea5139c8de3c7e708c9a9bac8ea2df30ae1bb4f2d62046e96f17e183"
+      },
+      {
+        "path": "package.json",
+        "status": 200,
+        "bytes": 9632,
+        "sha256": "e69fbba9e478a09d8c55bf373f126e306f76f4c51975a351bbfb806eb39587ac"
+      }
+    ],
+    "networkObservations": {
+      "initialSearch": "Raw GitHub connection timed out after 10 seconds for both index URLs. Retried with the original URLs.",
+      "origin": "https://raw.githubusercontent.com",
+      "hostModifications": false
+    }
   },
   "scope": {
     "desktop": "Windows x64 desktop host and bundled CLI only. Shell, native menus, other platforms and architectures not covered.",
@@ -489,12 +647,23 @@
     "audit-main.json": "dbe910f8d069acab182093327e514282e0c6366a019bd5c96160940f5039ea06",
     "audit-wiki.json": "519bca292a0d8fef7deadbdfcc69301627668017aec11c79c9c4c5979e0c2616",
     "direct-git.json": "d12ffa57f94b6cddd043c07fc396bf4eb4a59121a903244a9e531f28b37521dd",
+    "online-git.json": "b84f617667a56382264f95c3de45dad0d5a214a64af7c4822f1b12ed68285011",
+    "online-npm.json": "199d76607dba01972aacab972fcfe1149ebdae43afdc54edf35d5f05cac8e6ee",
     "npm-public.json": "3fe35fb4d259c2fa44ea0df6a2a23b407fae9152f04dfbc843ef0a419bee77fa",
+    "public-rebuild.json": "090ba07e6a1ab3b343972514e48b80140a2e5d54503c4fe297dc370ef3fbe1b5",
+    "raw.json": "f512e397c56925b1bcd33bb365c00c91c28795ef9dbb1f705c15c967ad0de501",
+    "lifecycle26/report.json": "5563c942603918af0200cb964644db0901a5c999231d87cf28b7acacca0b0cb5",
+    "host-check26.json": "e37bde480bb6b106c851b0314babec0d2d1041f00f54822c3c75bb81bf4401c2",
     "build-b3.log": "bb660b3ca1b53d40cd44d79a8fdab7b59fa96e8e7b63f991f3fd6a1eb5afe500",
     "suite-b3.log": "efcce008d796d698f1ca926b0473e2c658feaa9bee920941a029cb27adc2c809",
     "repro-b3.log": "1df30f62b893bab7c17710cc9f55c8a52ed524a9ada520b1cc34ff6b4840727e",
     "desktop-b3.log": "47a8221297f1b72b527f2933a3d2cead4e1f32e1bc64d79b13346a31c7af684a",
     "bench-ab1.log": "7ee4a5cf3bcce41e75316ee4c611cd9dbb875df0fe8f7c67c24bce1751d8b16a",
-    "matrixLocal-b3.log": "ceef85eba8e772dc1223cff8ac79988be7d50192a1c6314d796a9f10029dac4e"
+    "matrixLocal-b3.log": "ceef85eba8e772dc1223cff8ac79988be7d50192a1c6314d796a9f10029dac4e",
+    "matrixRemote-b3.log": "5a6f182313e60660b5af602fddb02fa676322f2c39a2a2ecb6b803bed441289c",
+    "node26-b3.log": "adfd15d01176a2416afeddfb43d5b259b0d6ec6149350854387ccd45aa660bc9",
+    "publicRebuild-b3.log": "620af3807b4be9bbc7bf2f029bcc2029ff903262a26a9b91fb240dfffaf20b62",
+    "online-npm-retry-b3.log": "8352d04f6641900e011803da8d1dae016d6ce07221cb7d949ac1af4670e6df4e",
+    "online-git-b3.log": "28c2679bebc54d0dd7982f8bac68ab460583ecaad74a371f205d84e13f4e26b0"
   }
 }

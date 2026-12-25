@@ -42,6 +42,13 @@ https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.j
 - **升级宿主**。DSH `0.3.0-rc.4` 保留插件 `0.3.0`，升级到 `0.4.0-alpha.1` 后才选择插件 `0.4.0`。目前没有适用于 `0.3.0-rc.5` 的已验收包。
 - **停止接收此来源**。在“发现”中删除该索引。移除来源不会卸载插件，完整清理请按上方指南操作。
 
+## 访问与安装问题
+
+[本版公网复测](../integration/verification-0.4.0-dsh-alpha.1.md#公网安装复测)覆盖了两个索引的发现、中英文详情、安装、重启、更新来源识别和卸载。
+
+- 如果“发现”显示连接 `raw.githubusercontent.com` 超时，先确认本机能打开上方索引地址，再在 DSH 刷新。两个地址都由 GitHub Raw 提供。若该域名暂时不可用，可以从 [npm 直接下载归档](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.0.tgz)，核对 [SHA-256](../releases/v0.4.0-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.0.tgz.sha256) 后按[本地安装说明](../integration/README.md)操作。
+- 如果能打开索引却找不到可安装版本，先核对上表中的完整宿主版本，包括 `alpha` 和 `rc` 后缀。使用 `0.3.0-rc.5` 的用户应等待兼容版本。
+
 以下为旧版 `0.3.0` 的环境记录。Windows 上独立版 pnpm 11.24.0 偶发移除报错。使用 npm 分发的 pnpm 11.29.1 和 Windows 版 12.30.1 时，公网安装、更新识别和卸载复测均通过。详见[复测记录](../integration/verification-0.3.0-dsh-rc.4.md#公网安装复测)。
 
 [DSH 官方使用指南](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-alpha.1/docs/user/guide/plugin-market.zh.md) · [发布与验证流程](./PUBLISH.md) · [报告问题](https://github.com/TigerHour/DSH_Graph-Horses/issues)
@@ -51,3 +58,5 @@ https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.j
 This is a third-party plugin index for DeepSeek Harness. Enable **Custom plugin indexes** under **Plugins → Experimental plugins**. Open **Discover**, add either the [npm index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) or the [Git index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json), and search for **Graph Horses**. Verify the exact [npm version](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.4.0) or Git commit before confirming installation.
 
 DSH checks for updates from the installed source. The npm and Git indexes provide the same plugin. Existing Git subscribers can keep their current source. Confirm the update, then restart the profile if prompted and refresh the page. Use plugin 0.4.0 with DSH 0.4.0-alpha.1 and plugin 0.3.0 with DSH 0.3.0-rc.4. No build is validated for 0.3.0-rc.5. [Plugin details](../docs/DETAIL.md) · [Installation and cleanup](../integration/README.md)
+
+Both indexes are served by GitHub Raw. If a connection times out, check access to the index and refresh in Discover. You can also [download the npm archive](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.0.tgz), [verify its SHA-256](../releases/v0.4.0-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.0.tgz.sha256) and [install it locally](../integration/README.md) on DSH `0.4.0-alpha.1`.
