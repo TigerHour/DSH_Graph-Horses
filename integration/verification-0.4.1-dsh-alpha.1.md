@@ -19,7 +19,7 @@
 
 使用 LF 源文件与锁定依赖执行 `npm run check:version`、`npm run typecheck`、`npm run build` 和 `npm pack`。预验时发现依赖目录链接会让 esbuild 将开发目录名称写入两个 Wiki 文件的注释，已舍弃该预验包。交付包使用独立安装的依赖，未链接开发目录。
 
-在另一空目录解包，先执行 `node scripts/check-version-alignment.mjs` 检查随包元数据，再将 `build-support/dependencies.lock.json` 复制为根 `package-lock.json`。根目录和 `third_party/llm-wiki` 分别执行 `npm ci --offline`，重新构建并打包。两份归档的 SHA-256 一致。仅做 npm 发布预演。核对归档白名单、9 份固定来源文件以及构建物和对应源码各 14 项依赖许可。没有打入宿主、源码补丁、配置数据、密钥或测试夹具。
+在另一空目录解包，先执行 `node scripts/check-version-alignment.mjs` 检查随包元数据，再将 `build-support/dependencies.lock.json` 复制为根 `package-lock.json`。根目录和 `third_party/llm-wiki` 分别执行 `npm ci --offline`，重新构建并打包。两份归档的 SHA-256 一致。打包时先做 npm 发布预演，正式发布结果见下文。核对归档白名单、9 份固定来源文件以及构建物和对应源码各 14 项依赖许可。没有打入宿主、源码补丁、配置数据、密钥或测试夹具。
 
 ## Windows Web 与跨版本升级
 
@@ -46,6 +46,8 @@
 - 用 `node scripts/market-bundle.mjs <归档>` 创建独立分发提交，验证归档内容与 Git 树一致，Git 另含根锁与换行规则。运行 `npm run market:refresh` 和 `npm run market:check`，Git 索引保留两版历史条目。推送分发标签后，使用本地索引从 GitHub 实装固定提交。7 项检查通过，覆盖中英文详情、429 个安装文件、更新来源识别、模拟后续兼容版本和卸载。
 - 对 Git 和 npm 两种格式各生成一份临时预览。官方 `pluginMarket/search` 在 `0.4.1-alpha.1` 只推荐插件 `0.4.1`，在 `0.4.0-alpha.1` 只推荐 `0.4.0`。
 - 设置 `WORKFORCE_MARKET_ARCHIVE` 运行 `node tests/plugin-market.mjs`。使用回环测试仓库通过官方插件管理器安装，验证 429 个文件、详情、重启、鉴权、更新来源、卸载和移除索引。公开 npm 索引仅在注册表归档校验通过后更新。
+
+2026-12-30 02:06:21 UTC，[npm 0.4.1](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.4.1) 已公开。一次上传后等待注册表返回正式版本，核对 [`latest` 与发布时间](https://registry.npmjs.org/dsh-plugin-composable-workforce)、完整宿主版本、Node 声明、运行时 peer 及可选依赖声明。匿名下载的 [npm 归档](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.1.tgz) 与验收包逐字节一致，SHA-512 和 SHA-256 均匹配。随后生成 [npm 索引](../market/npm.json)，保留历史版本，并通过 `npm run market:check` 核对两个来源。
 
 ## 公网安装复测
 

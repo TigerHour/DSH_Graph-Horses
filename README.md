@@ -18,15 +18,15 @@ Start with one specialist, assemble a team, and turn its responsibilities into a
 
 [简体中文](#zh) · [English](#en) · [安装 / Installation](#zh-install) · [使用 / Usage](#zh-usage) · [English quick start](#en-install)
 
-[本地安装包 / Local archive](releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz) · [SHA-256](releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256) · [验收记录 / Verification](integration/verification-0.4.1-dsh-alpha.1.md)
+[npm 0.4.1](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.4.1) · [下载插件 / Download .tgz](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz) · [SHA-256](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256) · [验收记录 / Verification](integration/verification-0.4.1-dsh-alpha.1.md)
 
-> 插件 **`0.4.1`** 仅适用于 **DSH `0.4.1-alpha.1`**。先运行 `dsh --version` 核对宿主，再从[Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)或上方归档安装。npm 索引仍提供旧版。
+> 插件 **`0.4.1`** 仅适用于 **DSH `0.4.1-alpha.1`**。先用 `dsh --version` 核对宿主，再从[插件市场](market/README.md)选择 npm 或 Git 来源。已有订阅可继续使用。
 
-> Plugin **0.4.1** requires **DSH 0.4.1-alpha.1**. Check `dsh --version`, then use the [Git index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) or the archive above. The npm index still serves earlier releases.
+> Plugin **0.4.1** requires **DSH 0.4.1-alpha.1**. Check `dsh --version`, then choose the npm or Git source in [Discover](market/README.md#english). Existing subscribers can keep their source.
 
 | DSH | 插件 / Plugin | 安装来源 / Source |
 | --- | --- | --- |
-| `0.4.1-alpha.1` | `0.4.1` | [Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) · [本地安装](#zh-install) · [Local installation](#en-install) |
+| `0.4.1-alpha.1` | `0.4.1` | [npm](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.4.1) · [Git](https://github.com/TigerHour/DSH_Graph-Horses/commit/f5ff8b5d6bd2135e2e90f3d49cf9f990042c5ae1) · [归档 / Archive](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.1.tgz) |
 | `0.4.0-rc.2`, `0.3.0-rc.5` | — | 暂无已验收包 / No validated build |
 | `0.4.0-alpha.1` | `0.4.0` | [npm](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.4.0) · [验收记录 / Verification](integration/verification-0.4.0-dsh-alpha.1.md) |
 | `0.3.0-rc.4` | `0.3.0` | [npm](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.3.0) · [验收记录 / Verification](integration/verification-0.3.0-dsh-rc.4.md) |
@@ -37,15 +37,15 @@ Start with one specialist, assemble a team, and turn its responsibilities into a
 
 Finish active tasks before changing a project's main directory. If an existing conversation still uses another directory, start a new conversation or restore the previous main directory.
 
-### 已发布版本的插件市场 · Discover published builds
+### 插件市场 · Discover
 
 [Graph Horses 插件市场](https://github.com/TigerHour/DSH_Graph-Horses/tree/main/market) · [npm 索引 / npm index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) · [Git 索引 / Git index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)
 
-在 **插件 → 实验性插件** 开启 **自定义插件索引**，再到 **发现 → 添加索引源** 粘贴上方的 Git 索引地址以安装 `0.4.1`。核对推荐版本和来源后确认安装，按提示重启对应 profile 并刷新页面。DSH 根据安装来源检查更新，安装前需要用户确认。两个第三方索引均由 TigerHour 维护。
+在 **插件 → 实验性插件** 开启 **自定义插件索引**，再到 **发现 → 添加索引源** 粘贴上面的 npm 索引地址。已有 Git 订阅可继续使用。核对推荐版本和来源后确认安装，按提示重启对应 profile 并刷新页面。DSH 根据安装来源检查更新，安装前需要用户确认。两个第三方索引均由 TigerHour 维护。
 
 **第一次使用**　先在 DSH 选好模型，打开侧栏的 **graph_horses → 快速上手**。在 Chat 输入 `@` 选一位员工，或在项目对话的输入框旁选择工作流。可先试“请为待办清单列出三条可验收的需求，先不修改文件”。打开引导不会发送消息。
 
-Enable **Custom plugin indexes** in **Plugins → Experimental plugins**. In **Discover**, add the Git index above to install `0.4.1`. Check the suggested version and source, confirm installation, then restart the profile if prompted and refresh. DSH checks the installed source for updates and asks before installing.
+Enable **Custom plugin indexes** in **Plugins → Experimental plugins**. In **Discover**, add the npm index above or keep an existing Git subscription. Check the suggested version and source, confirm installation, then restart the profile if prompted and refresh. DSH checks the installed source for updates and asks before installing.
 
 **First task**　Select a model in DSH and open **graph_horses → Quick start**. Type `@` in Chat to pick a role or choose a workflow beside the project conversation input. Try “List three acceptance criteria for a to-do app. Leave files unchanged.” The guide never submits a message.
 
@@ -149,7 +149,7 @@ node lib/upgrade-software-defaults.js --state /absolute/plugin/state.json --host
 
 截至 2026-12-30，[DSH `0.4.1-alpha.1`](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.1-alpha.1) 是最新开发版。npm 的 `latest` 和 `next` 均指向 `0.4.0-rc.2`。请显式选择 `@deepseek-ai/dsh@0.4.1-alpha.1`。参见[归档验收范围](integration/verification-0.4.1-dsh-alpha.1.md)。
 
-安装只需对应版本的官方 DSH 和插件 `.tgz`，无需克隆、修改或重建 Harness。先核对归档的 SHA-256，再停止目标宿主。如果从 npm 或 Git 切换到本地归档，先用原宿主[保留数据卸载](#zh-uninstall)，再用新版宿主安装到相同的 `DSH_HOME` 和 profile。
+使用[插件市场](market/README.md)时，选择 npm 或 Git 其中一个来源，确认版本为 `0.4.1`。如需手动安装，可从 [npm](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.1.tgz) 或 [GitHub](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz) 下载 `.tgz`。核对 [SHA-256](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256) 后停止目标宿主。切换来源前请用原宿主[保留数据卸载](#zh-uninstall)，再用新版宿主安装到相同的 `DSH_HOME` 和 profile。无需克隆、修改或重建 Harness。
 
 ```sh
 # 替换为你的 DSH 数据目录、profile 和插件归档绝对路径。
@@ -355,7 +355,7 @@ node /installed/plugin/scripts/plugin.mjs purge \
 
 ### 开发与贡献
 
-以下面向插件开发者，普通使用者按上面的 `.tgz` 安装即可。
+如需复现已验收的 `0.4.1`，请按[归档构建说明](integration/README.md#从归档复现构建)使用原始 `.tgz` 及其中的依赖锁。包内说明保留打包时的发布状态，本页和[验收记录](integration/verification-0.4.1-dsh-alpha.1.md)记载后续分发信息。以下命令用于开发当前源码。
 
 先在本插件开发环境准备 `package.json` 列明的官方运行时 peer 依赖。现有 `setup` 脚本可从受支持版本的 Harness SDK 源码目录建立开发链接，只写本插件的 `node_modules`，不会构建或修改宿主；它使用 `DSH_SOURCE_PATH`，不是 `DSH_INSTALLATION_MANIFEST`。
 
@@ -502,7 +502,7 @@ The tool creates an owned backup and commits once. Full plugin cleanup removes t
 
 As of 2026-12-30, [DSH 0.4.1-alpha.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.1-alpha.1) was the newest development release. Both npm `latest` and `next` pointed to `0.4.0-rc.2`. Select `@deepseek-ai/dsh@0.4.1-alpha.1` explicitly. See the [archive acceptance record](integration/verification-0.4.1-dsh-alpha.1.md).
 
-Use the matching official DSH release and the plugin `.tgz`. Verify the SHA-256 checksum and stop the target host. If switching from npm or Git, [remove the old plugin while retaining data](#en-uninstall) with the previous host. Install the local package with the new host using the same `DSH_HOME` and profile.
+In [Discover](market/README.md#english), choose either the npm or Git source and confirm version `0.4.1`. For manual installation, download the `.tgz` from [npm](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.1.tgz) or [GitHub](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz). Check its [SHA-256](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256) and stop the target host. If switching sources, [remove the old plugin while retaining data](#en-uninstall) with the previous host. Install the new package with the same `DSH_HOME` and profile.
 
 ```sh
 # Replace the data directory, profile, and absolute archive path.
@@ -702,7 +702,7 @@ The current library UI exposes employees, teams, and workflows; work happens thr
 
 ### Development and contributions
 
-This section is for plugin development. End users install the `.tgz` as described above.
+To reproduce the accepted `0.4.1` build, use the original `.tgz` and its lockfile as described in [Rebuilding from the archive](integration/README.md#从归档复现构建). The packaged docs reflect the status at build time. See this page and the [verification record](integration/verification-0.4.1-dsh-alpha.1.md) for publication updates. The commands below build the current source tree.
 
 Prepare the official runtime peer dependencies declared in `package.json` inside this plugin's development environment. The existing `setup` script can link a compatible Harness SDK source directory into this plugin's `node_modules`; it neither builds nor modifies the host. It uses `DSH_SOURCE_PATH`, not `DSH_INSTALLATION_MANIFEST`.
 

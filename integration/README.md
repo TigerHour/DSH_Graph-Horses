@@ -6,13 +6,15 @@
 
 ## 选择安装来源
 
-插件 `0.4.1` 已加入[Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)，也可下载[本地归档](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz)和[校验和](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256)。请按下文[安装与保留数据卸载](#安装与保留数据卸载)操作。
+插件 `0.4.1` 的两个市场来源分别指向 [npm 固定版本](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.4.1) 和 [Git 分发提交 `f5ff8b5`](https://github.com/TigerHour/DSH_Graph-Horses/commit/f5ff8b5d6bd2135e2e90f3d49cf9f990042c5ae1)。请选择一个来源。如果需要手动安装，请下载 [npm 归档](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.1.tgz)或 [GitHub 归档](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz)，核对 [SHA-256](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256)，再按下文[安装与保留数据卸载](#安装与保留数据卸载)操作。
 
-### 从插件市场安装
+### 通过插件市场安装
 
-打开插件页的实验性“自定义插件索引”，在“发现”页添加 [npm 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) 或 [Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)。安装 `0.4.1` 请使用 Git 索引，npm 索引目前保留先前发布版本。核对包名、版本和来源后确认安装。首次安装或收到重启提示时重启对应 profile，再刷新页面。
+打开插件页的实验性“自定义插件索引”，在“发现”页添加 [npm 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) 或 [Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)。二选一即可。核对包名、版本和来源后确认安装。首次安装或收到重启提示时重启对应 profile，再刷新页面。
 
-安装自 Git 时，DSH 会检查同一仓库目录中的更高兼容版本。npm 安装从 registry 获取更新，本地归档需要手动添加新归档。切换来源时先做保留数据卸载。DSH `0.3.0-rc.4` 继续选用插件 `0.3.0`，DSH `0.4.0-alpha.1` 继续选用插件 `0.4.0`。完全移除时还可在“发现”中删除自己添加的索引源。
+Git 安装由 DSH 检查同一目录中的更高兼容版本，npm 安装从 registry 获取更新。本地归档需要手动添加新包。切换来源时先做保留数据卸载。DSH `0.3.0-rc.4` 继续选用插件 `0.3.0`，DSH `0.4.0-alpha.1` 继续选用插件 `0.4.0`。完全移除时还可在“发现”中删除自己添加的索引源。
+
+For DSH `0.4.1-alpha.1`, install plugin `0.4.1` from either the [npm index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) or the [Git index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) in Discover. Check the version and source before confirming, then restart the profile if prompted and refresh the page. To switch sources, remove the current plugin while retaining data. See [manual installation](../README.md#en-install) for archive instructions.
 
 ## 公开接口与生命周期
 
@@ -189,6 +191,8 @@ The current migration targets plugin 0.4.1 with exactly DSH 0.4.1-alpha.1 and No
 
 ## 从归档复现构建
 
+复现 `0.4.1` 时请使用[原始归档](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.1.tgz)，核对 SHA-256 为 `feb22a3f6d7cbdf94056f496ad0f2f4009e4dd545597ae53a15c8f26fa5e1a5f`。归档内的安装说明和迁移记录保留打包时的状态。发布后的仓库文档可能已更新，分发情况见[本次验收记录](verification-0.4.1-dsh-alpha.1.md)。
+
 在新的空目录解包 `.tgz`，进入解包后的 `package` 目录。npm 省略根 `package-lock.json`，完整依赖锁保存在 `build-support/dependencies.lock.json`。仅在此独立目录执行以下命令。
 
 ```sh
@@ -200,4 +204,6 @@ npm run build
 npm pack
 ```
 
-使用验收记录中的 Node 和 npm 版本核对 SHA-256。运行完整测试需要仓库中的测试文件。日常安装只需用 DSH 插件管理器添加与宿主精确匹配的归档。
+使用验收记录中的 Node 和 npm 版本核对 SHA-256。运行完整测试需要仓库中的测试文件。日常安装只需在 DSH 中选择对应版本的市场来源或本地归档。
+
+To reproduce plugin `0.4.1`, verify the original [archive](https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.1.tgz) against the SHA-256 above, extract it into an empty directory and run the commands from the extracted `package` directory. Match the Node and npm versions in the [verification record](verification-0.4.1-dsh-alpha.1.md). Packaged documentation records the status at build time. Later distribution updates are maintained in this repository.

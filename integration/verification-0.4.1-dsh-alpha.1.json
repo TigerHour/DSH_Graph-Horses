@@ -594,6 +594,17 @@
       "anonymousClone": true,
       "offlineCi": true,
       "sha256": "feb22a3f6d7cbdf94056f496ad0f2f4009e4dd545597ae53a15c8f26fa5e1a5f"
+    },
+    "npm": {
+      "name": "dsh-plugin-composable-workforce",
+      "version": "0.4.1",
+      "dsh": "0.4.1-alpha.1",
+      "registry": "https://registry.npmjs.org/dsh-plugin-composable-workforce",
+      "tarball": "https://registry.npmjs.org/dsh-plugin-composable-workforce/-/dsh-plugin-composable-workforce-0.4.1.tgz",
+      "publishedAt": "2026-12-30T02:06:21.983Z",
+      "sha256": "feb22a3f6d7cbdf94056f496ad0f2f4009e4dd545597ae53a15c8f26fa5e1a5f",
+      "integrity": "sha512-ThV/K+W5Fasplx3qAZwObeJy/NMk4Dw0KCuNxQsHQH3pjB1O8TiwMJuyAf4nhd2nRzF2glbC4c9TTzn6Q+65mg==",
+      "marketIndexSha256": "c89e4f51c87f82177e06c25194bea5eb7024fdb749e66bd9c471d72246906076"
     }
   },
   "scope": {
