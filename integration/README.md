@@ -6,11 +6,11 @@
 
 ## 选择安装来源
 
-插件 `0.4.1` 当前提供[本地归档](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz)和[校验和](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256)，尚未发布至 npm 或市场。请按下文[安装与保留数据卸载](#安装与保留数据卸载)操作。
+插件 `0.4.1` 已加入[Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)，也可下载[本地归档](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz)和[校验和](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256)。请按下文[安装与保留数据卸载](#安装与保留数据卸载)操作。
 
-### 已发布的历史版本
+### 从插件市场安装
 
-打开插件页的实验性“自定义插件索引”，在“发现”页添加 [npm 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) 或 [Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)。二选一即可。核对包名、版本和来源后确认安装。首次安装或收到重启提示时重启对应 profile，再刷新页面。
+打开插件页的实验性“自定义插件索引”，在“发现”页添加 [npm 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) 或 [Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)。安装 `0.4.1` 请使用 Git 索引，npm 索引目前保留先前发布版本。核对包名、版本和来源后确认安装。首次安装或收到重启提示时重启对应 profile，再刷新页面。
 
 安装自 Git 时，DSH 会检查同一仓库目录中的更高兼容版本。npm 安装从 registry 获取更新，本地归档需要手动添加新归档。切换来源时先做保留数据卸载。DSH `0.3.0-rc.4` 继续选用插件 `0.3.0`，DSH `0.4.0-alpha.1` 继续选用插件 `0.4.0`。完全移除时还可在“发现”中删除自己添加的索引源。
 

@@ -501,7 +501,7 @@
     ],
     "commit": "f5ff8b5d6bd2135e2e90f3d49cf9f990042c5ae1",
     "publishTimestamp": 1798593507,
-    "publicRelease": false,
+    "publicRelease": true,
     "localRegistry": {
       "dsh": "0.4.1-alpha.1",
       "name": "dsh-plugin-composable-workforce",
@@ -539,6 +539,61 @@
         "spec": "git+https://github.com/TigerHour/DSH_Graph-Horses.git#f5ff8b5d6bd2135e2e90f3d49cf9f990042c5ae1"
       },
       "localIndex": true
+    },
+    "sourceCommit": "41caf742e2d15cb70357fc21a6aa5411b04a76b3",
+    "online-git": {
+      "dsh": "0.4.1-alpha.1",
+      "name": "dsh-plugin-composable-workforce",
+      "version": "0.4.1",
+      "update": "git",
+      "archiveSha256": "feb22a3f6d7cbdf94056f496ad0f2f4009e4dd545597ae53a15c8f26fa5e1a5f",
+      "installedFiles": 429,
+      "checks": [
+        "official market recommends the expected compatible bundle and exact install target",
+        "the Discover zh detail page matches the accepted archive",
+        "the Discover en detail page matches the accepted archive",
+        "the installed bundle exposes its localized detail document",
+        "installation, restart, exact artifact digests, private state API and native update method",
+        "local future-version simulation detects a higher compatible Git build and skips incompatible builds",
+        "official removal, restart, unmounted API and independent index removal"
+      ],
+      "url": "https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json",
+      "target": {
+        "spec": "git+https://github.com/TigerHour/DSH_Graph-Horses.git#f5ff8b5d6bd2135e2e90f3d49cf9f990042c5ae1"
+      }
+    },
+    "publicDownloads": [
+      {
+        "file": "market/index.json",
+        "sha256": "81da6cb8851d9cba5bebeb8509dde3102efbcd5199dc6a969fec4c6563e6febd",
+        "bytes": 2781
+      },
+      {
+        "file": "market/icon.svg",
+        "sha256": "aa739e807ca61f81053690a49c2d19c68d066bcf64b69ee445eacb4b511bedd1",
+        "bytes": 697
+      },
+      {
+        "file": "package.json",
+        "sha256": "e5baa13e0ba82feb089bedbe2067d643af6a0bff8c79f94c39d138ae97c36650",
+        "bytes": 9949
+      },
+      {
+        "file": "releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz",
+        "sha256": "feb22a3f6d7cbdf94056f496ad0f2f4009e4dd545597ae53a15c8f26fa5e1a5f",
+        "bytes": 1370806
+      },
+      {
+        "file": "releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256",
+        "sha256": "1fdd775e5dcfe51ee80e938e713fb2cba199f89a74795ddfad655c07ce26887f",
+        "bytes": 108
+      }
+    ],
+    "sourceRebuild": {
+      "tag": "v0.4.1-dsh-alpha.1",
+      "anonymousClone": true,
+      "offlineCi": true,
+      "sha256": "feb22a3f6d7cbdf94056f496ad0f2f4009e4dd545597ae53a15c8f26fa5e1a5f"
     }
   },
   "scope": {

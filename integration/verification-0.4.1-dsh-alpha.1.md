@@ -47,6 +47,12 @@
 - 对 Git 和 npm 两种格式各生成一份临时预览。官方 `pluginMarket/search` 在 `0.4.1-alpha.1` 只推荐插件 `0.4.1`，在 `0.4.0-alpha.1` 只推荐 `0.4.0`。
 - 设置 `WORKFORCE_MARKET_ARCHIVE` 运行 `node tests/plugin-market.mjs`。使用回环测试仓库通过官方插件管理器安装，验证 429 个文件、详情、重启、鉴权、更新来源、卸载和移除索引。公开 npm 索引仅在注册表归档校验通过后更新。
 
+## 公网安装复测
+
+[源码标签 `v0.4.1-dsh-alpha.1`](https://github.com/TigerHour/DSH_Graph-Horses/tree/v0.4.1-dsh-alpha.1) 指向 [`41caf74`](https://github.com/TigerHour/DSH_Graph-Horses/commit/41caf742e2d15cb70357fc21a6aa5411b04a76b3)。匿名克隆该标签，保留 LF 换行，在根目录和 Wiki 目录使用锁文件离线安装依赖。重新构建、打包后得到相同的 SHA-256。归档内说明保留构建时的状态，后续发布记录和安装说明更新在 `main`。
+
+从 GitHub Raw 匿名读取 Git 索引、图标、包清单、安装包和校验文件，5 个文件都与本地逐字节一致。使用官方 DSH `0.4.1-alpha.1` 的独立 Web profile 订阅[公开 Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)。发现页推荐 `0.4.1`，中英文详情与归档一致。安装后对比 429 个文件，差异为 0。重启、鉴权、Git 更新识别、后续版本模拟、卸载和移除索引均通过。后续版本仅在本地模拟。
+
 ## Windows Desktop Host
 
 [开发通道](https://download.deepseek.com/dsh-desk/feeds/win-x64/develop.yml) 的 [Windows x64 安装程序](https://download.deepseek.com/dsh-desk/bin/win-x64/develop/deepseek-harness-0.4.1-alpha.1-win-x64.exe) 通过 SHA-512 和 Authenticode 校验。使用原装程序、内置 `dsh.cmd`、Node 24.22.3 和 pnpm 11.28.5，通过官方初始化接口为 Desktop Host 建立独立 profile。

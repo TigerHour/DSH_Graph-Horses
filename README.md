@@ -20,13 +20,13 @@ Start with one specialist, assemble a team, and turn its responsibilities into a
 
 [本地安装包 / Local archive](releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz) · [SHA-256](releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256) · [验收记录 / Verification](integration/verification-0.4.1-dsh-alpha.1.md)
 
-> 插件 **`0.4.1`** 仅适用于 **DSH `0.4.1-alpha.1`**。当前提供本地 `.tgz`，尚未发布到 npm 或插件市场。安装前先运行 `dsh --version` 核对宿主。
+> 插件 **`0.4.1`** 仅适用于 **DSH `0.4.1-alpha.1`**。先运行 `dsh --version` 核对宿主，再从[Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)或上方归档安装。npm 索引仍提供旧版。
 
-> Plugin **0.4.1** requires **DSH 0.4.1-alpha.1**. Use the local `.tgz` for this build. It is unpublished on npm and the plugin indexes. Check `dsh --version` before installing.
+> Plugin **0.4.1** requires **DSH 0.4.1-alpha.1**. Check `dsh --version`, then use the [Git index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) or the archive above. The npm index still serves earlier releases.
 
 | DSH | 插件 / Plugin | 安装来源 / Source |
 | --- | --- | --- |
-| `0.4.1-alpha.1` | `0.4.1` | [本地安装](#zh-install) · [Local installation](#en-install) |
+| `0.4.1-alpha.1` | `0.4.1` | [Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) · [本地安装](#zh-install) · [Local installation](#en-install) |
 | `0.4.0-rc.2`, `0.3.0-rc.5` | — | 暂无已验收包 / No validated build |
 | `0.4.0-alpha.1` | `0.4.0` | [npm](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.4.0) · [验收记录 / Verification](integration/verification-0.4.0-dsh-alpha.1.md) |
 | `0.3.0-rc.4` | `0.3.0` | [npm](https://www.npmjs.com/package/dsh-plugin-composable-workforce/v/0.3.0) · [验收记录 / Verification](integration/verification-0.3.0-dsh-rc.4.md) |
@@ -41,11 +41,11 @@ Finish active tasks before changing a project's main directory. If an existing c
 
 [Graph Horses 插件市场](https://github.com/TigerHour/DSH_Graph-Horses/tree/main/market) · [npm 索引 / npm index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) · [Git 索引 / Git index](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)
 
-在 **插件 → 实验性插件** 开启 **自定义插件索引**，再到 **发现 → 添加索引源** 粘贴上面的 npm 索引地址。已有 Git 订阅可继续使用。核对推荐版本和来源后确认安装，按提示重启对应 profile 并刷新页面。DSH 根据安装来源检查更新，安装前需要用户确认。两个第三方索引均由 TigerHour 维护。
+在 **插件 → 实验性插件** 开启 **自定义插件索引**，再到 **发现 → 添加索引源** 粘贴上方的 Git 索引地址以安装 `0.4.1`。核对推荐版本和来源后确认安装，按提示重启对应 profile 并刷新页面。DSH 根据安装来源检查更新，安装前需要用户确认。两个第三方索引均由 TigerHour 维护。
 
 **第一次使用**　先在 DSH 选好模型，打开侧栏的 **graph_horses → 快速上手**。在 Chat 输入 `@` 选一位员工，或在项目对话的输入框旁选择工作流。可先试“请为待办清单列出三条可验收的需求，先不修改文件”。打开引导不会发送消息。
 
-Enable **Custom plugin indexes** in **Plugins → Experimental plugins**. In **Discover**, add the npm index above or keep an existing Git subscription. Check the suggested version and source, confirm installation, then restart the profile if prompted and refresh. DSH checks the installed source for updates and asks before installing.
+Enable **Custom plugin indexes** in **Plugins → Experimental plugins**. In **Discover**, add the Git index above to install `0.4.1`. Check the suggested version and source, confirm installation, then restart the profile if prompted and refresh. DSH checks the installed source for updates and asks before installing.
 
 **First task**　Select a model in DSH and open **graph_horses → Quick start**. Type `@` in Chat to pick a role or choose a workflow beside the project conversation input. Try “List three acceptance criteria for a to-do app. Leave files unchanged.” The guide never submits a message.
 
