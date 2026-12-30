@@ -766,7 +766,12 @@ export class WorkforceRuntime {
           agentCtx.systemPrompt.context({ name: 'composable-workforce:task-context', order: 660, text: taskContext, required: true, interpolate: false });
           // Native runtime context includes the current sandbox, approval and skill catalogue.
           installModelSelection(agentCtx);
-          for (const tool of this.createTools(run)) agentCtx.tools.register(tool);
+          for (const tool of this.createTools(run)) {
+            if (agentCtx.tools.getRegistration(tool.name, agent) || agentCtx.tools.get(tool.name, agent)) {
+              throw new Error(`工作流工具与现有工具重名：${tool.name}`);
+            }
+            agentCtx.tools.register(tool);
+          }
           if (!agentCtx.tools.get('skill', agent) && !agentCtx.tools.get('run_code', agent)) {
             agentCtx.tools.register(this.createSkillTool(run));
             const registry = agentCtx.get('skills');

@@ -12,9 +12,30 @@ export async function listEmployeeCapabilities(ctx: Context, options: SkillLooku
     lease = await ctx.get('agentPresets')?.acquireScope();
     const summaries = await ctx.skills.list({ ...options, scope: lease?.key });
     const schemas = ctx.tools.getAll(lease?.key).filter(tool => !tool.name.startsWith('worker_'));
+    let integrationTools = schemas.map(tool => tool.name);
+    // PTC exposes only run_code to the model. Query known tools in the same
+    // preset for display, without changing the root or registering anything.
+    if (integrationTools.includes('run_code')) {
+      for (const name of NATIVE_DEFAULT_TOOLS) {
+        if (schemas.some(tool => tool.name === name)) continue;
+        const binding = ctx.tools.getRegistration(name, lease?.key);
+        if (binding) schemas.push(binding);
+      }
+      // Web's unscoped native root supplies candidate MCP names. Only count
+      // registrations the leased preset still sees. Never copy global schemas.
+      if (lease) {
+        const { key } = lease;
+        let candidates: string[] | undefined;
+        try { candidates = ctx.tools.getAll().map(tool => tool.name); }
+        catch { /* A custom deployment may have only a scoped PTC root. */ }
+        if (candidates && !candidates.includes('run_code')) {
+          integrationTools = candidates.filter(name => name.startsWith('mcp__') && ctx.tools.getRegistration(name, key));
+        }
+      }
+    }
     const shared = new Set<string>(NATIVE_DEFAULT_TOOLS);
     const tools = schemas.map(tool => ({ id: tool.name, description: tool.description, available: true }));
-    const integrations = await listEmployeeIntegrations(ctx, schemas.map(tool => tool.name));
+    const integrations = await listEmployeeIntegrations(ctx, integrationTools);
     options.signal?.throwIfAborted();
     return {
       ...integrations,

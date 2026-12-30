@@ -8,19 +8,20 @@ import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted
 import SessionStore, { Session } from '@deepseek-ai/dsh-session-store';
 import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy';
+import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval';
 import PermissionPresets from '@deepseek-ai/dsh-permission-presets';
 import { readNativeEmployeeContext, applyNativeEmployeeContext } from '../src/harness/employee-preset.js';
 
 async function fixture() {
   const ctx = new Context();
-  await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjections);
-  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: '/tmp/native-context-fixture' });
+  await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore); await ctx.use(SessionProjections);
+  await ctx.use(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: '/tmp/native-context-fixture' });
   ctx.provide('shell', { sandboxMode: 'workspace-write' } as never);
   ctx.provide('approval', { config: { policy: 'ask' } } as never);
   const agents = new Map<string, Agent>();
   ctx.provide('agents', { get: (id: string) => agents.get(id), list: () => [...agents.values()] } as never);
-  await ctx.plugin(PermissionPresets, { presets: {
+  await ctx.use(PermissionPresets, { presets: {
     'read-only': { sandbox: 'read-only', approval: 'ask' },
     'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
     'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
@@ -56,6 +57,21 @@ test('native Auto identity and ask policy survive inheritance instead of becomin
   assert.equal(f.ctx.sandboxPolicy.resolve({ session: target.session }).mode, 'danger-full-access');
   assert.equal(target.session.snapshotEvents().filter(event => event.type === 'approval/policy').at(-1)?.data.policy, 'ask');
   assert.equal(admissions, 2);
+});
+
+test('an unavailable native Auto reviewer prevents inheritance even when the effective knobs look like Full', async t => {
+  const f = await fixture(); t.after(() => f.ctx.fiber.dispose());
+  const leave = f.ctx.permissionPresets.registerAuto(() => {});
+  const source = f.agent('auto-gone'), target = f.agent('auto-blocked');
+  f.ctx.permissionPresets.set(source.session, 'auto');
+  setApprovalPolicy(source.session, 'never');
+  f.agents.set(source.session.id, source);
+  await leave();
+  assert.equal(f.ctx.permissionPresets.current(source.session), 'danger-full-access');
+  const native = await readNativeEmployeeContext(f.ctx, source.session.id, new AbortController().signal);
+  assert.equal(native.permission, 'auto');
+  await assert.rejects(applyNativeEmployeeContext(f.ctx, f.ctx, target, native), /auto/i);
+  assert.equal(target.session.snapshotEvents().length, 0);
 });
 
 test('cold policy reads use and close a read handle without restoring a conversation', async t => {

@@ -1,5 +1,5 @@
-import type { InputTriggerSource, PickOutcome, CommandClaim } from '@deepseek-ai/dsh-client-ui-input-trigger/client';
-import type { ReferenceInsert, UserTextRule } from '@deepseek-ai/dsh-client-ui-conversation/client';
+import type { InputTriggerSource, PickOutcome, CommandClaim, ReferenceInsert } from '@deepseek-ai/dsh-client-input-trigger/client';
+import type { UserTextRule } from '@deepseek-ai/dsh-client-ui-conversation/client';
 import type { WorkforceRun } from '../domain/types.js';
 import type { MentionRow as MentionTarget } from '../domain/mention-roster.js';
 
@@ -45,7 +45,7 @@ export const employeeMentionMarkerDisplayRule: UserTextRule = {
 
 /** Native InputTriggerSource: leading @ dispatches a project employee, or a
  * standalone Chat library role only after its command is explicitly submitted.
- * Source: packages/client/ui-input-trigger/src/types.ts at the supported Harness revision.
+ * Source: packages/client/input-trigger/src/types.ts at the supported Harness revision.
  */
 export function createEmployeeMentionSource(deps: MentionDependencies): InputTriggerSource {
   const t=deps.translate ?? ((message: string,values:Record<string,string|number>={})=>message.replace(/\{(\w+)\}/g,(token,name:string)=>Object.hasOwn(values,name)?String(values[name]):token));

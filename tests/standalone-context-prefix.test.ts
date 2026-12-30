@@ -62,19 +62,19 @@ async function fixture(t: TestContext, knowledge?: KnowledgeRuntime) {
   employee = await store.updateEmployee(employee.id, { modules });
 
   const ctx = new Context(), adapter = new RecordingAdapter();
-  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
-  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: projectRoot });
-  await ctx.plugin(SandboxedFileSystem);
+  await ctx.use(LlmRuntime); await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore); await ctx.use(SessionProjectionRegistry);
+  await ctx.use(SystemPrompt); await ctx.use(ToolRuntime); await ctx.use(NativeToolRegistry);
+  await ctx.use(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: projectRoot });
+  await ctx.use(SandboxedFileSystem);
   ctx.provide('shell', { sandboxMode: 'workspace-write' } as never);
-  await ctx.plugin(ApprovalService); await ctx.plugin(PermissionPresets, { presets: {
+  await ctx.use(ApprovalService); await ctx.use(PermissionPresets, { presets: {
     'read-only': { sandbox: 'read-only', approval: 'ask' },
     'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
     'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
   } });
-  await ctx.plugin(WorkingDirectory); await ctx.plugin(SkillRegistry); await ctx.plugin(FileTools);
-  await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop); await ctx.plugin(SkillTool);
+  await ctx.use(WorkingDirectory); await ctx.use(SkillRegistry); await ctx.use(FileTools);
+  await ctx.use(AgentRegistry); await ctx.use(AgentLoop); await ctx.use(SkillTool);
   ctx.llm.registerAdapter(['prefix-fixture'], adapter);
   ctx.skills.register({ name: 'prefix-required', description: 'Stable method', content: 'STABLE_REQUIRED_SKILL_BODY', source: 'custom' });
   ctx.systemPrompt.section({ name: 'native-prefix-fixture', order: -1000, text: 'NATIVE_SYSTEM_SENTINEL' });

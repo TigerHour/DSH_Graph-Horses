@@ -67,14 +67,14 @@ async function fixture(adapter: ScriptedAdapter, config: ConstructorParameters<t
   modules.capabilities.skills = [];
   employee = await store.updateEmployee(employee.id, { modules });
   const ctx = new Context();
-  await ctx.plugin(LlmRuntime);
-  await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore);
-  await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
-  await ctx.plugin(AgentRegistry);
-  await ctx.plugin(AgentLoop);
+  await ctx.use(LlmRuntime);
+  await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore);
+  await ctx.use(SessionProjectionRegistry);
+  await ctx.use(SystemPrompt);
+  await ctx.use(ToolRuntime); await ctx.use(NativeToolRegistry);
+  await ctx.use(AgentRegistry);
+  await ctx.use(AgentLoop);
   ctx.llm.registerAdapter(['fixture'], adapter);
   const attached: string[] = [];
   // Workspace persistence is independently tested in Harness; keep the real agent/tool loop here.
@@ -305,7 +305,7 @@ test('native writes register project artifacts and retain native overwrite behav
     () => text('已提交修订后的方案。'),
   ]);
   const f = await fixture(adapter);
-  await f.ctx.plugin(FileSystem); await f.ctx.plugin(WorkingDirectory); await f.ctx.plugin(FileTools);
+  await f.ctx.use(FileSystem); await f.ctx.use(WorkingDirectory); await f.ctx.use(FileTools);
   const run = await f.runtime.start({ projectId: f.project.id, employeeId: f.employee.id, request: '写出方案' });
   const result = await f.runtime.wait(run.id);
   assert.equal(result.status, 'awaiting-review', result.error);
@@ -322,7 +322,7 @@ test('legacy employee tool permissions do not revoke native read capabilities', 
     () => text('通过原生工具读取完成。'),
   ]);
   const f = await fixture(adapter);
-  await f.ctx.plugin(FileSystem); await f.ctx.plugin(WorkingDirectory); await f.ctx.plugin(FileTools);
+  await f.ctx.use(FileSystem); await f.ctx.use(WorkingDirectory); await f.ctx.use(FileTools);
   revoke = async () => {
     const modules = structuredClone(f.employee.modules);
     modules.permissions.allowedTools = modules.permissions.allowedTools.filter(name => name !== 'worker_read_file');

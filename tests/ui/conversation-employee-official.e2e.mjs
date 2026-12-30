@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { harnessVersion, resolveCliInstallation } from '../../integration/harness-baseline.mjs';
 import { redactWebAuth } from '../../integration/web-auth.mjs';
 import { installEmployeeSettingsFixture } from './employee-settings-offline.fixture.mjs';
-import { prepareOfficialPluginRuntime, waitForWorkforceApi } from './official-plugin-runtime.mjs';
+import { activeToolSdk, prepareOfficialPluginRuntime, waitForWorkforceApi } from './official-plugin-runtime.mjs';
 import { closeFixtureBrowser } from './browser-cleanup.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -83,7 +83,10 @@ try {
   await prompt(sessionId, 'RESIDENT_BASE_ONE'); await prompt(otherId, 'RESIDENT_BASE_TWO');
   await expect.poll(async () => (await calls()).filter(item => item.marker.includes('RESIDENT_BASE')).length, { timeout: 90_000 }).toBe(2);
   const nativeRequests = (await calls()).filter(item => item.stage === 'business' && item.marker.includes('RESIDENT_BASE'));
-  assert.ok(nativeRequests.every(item => item.tools.includes('web_fetch')), 'the live Agent receives the SDK Web tool after its route is ready');
+  for (const item of nativeRequests) {
+    assert.deepEqual(item.tools, ['run_code'], 'the official Agent Mode owns the root tool registry');
+    assert.match(activeToolSdk(item), /tools\.web_fetch:/, 'the live Agent receives the SDK Web tool after its route is ready');
+  }
   await rpc('session/rename', { sessionId, title: 'QA-显式常驻对话' }); await rpc('session/rename', { sessionId: otherId, title: 'QA-其他Chat对话' });
   assert.equal((await resident(sessionId)).conversationEmployee, null); assert.equal((await state()).employees.length, 0); assert.equal((await state()).runs.length, 0);
   check('default-Chat-native-turns-create-no-resident-binding-employee-or-run');
@@ -206,6 +209,8 @@ try {
   assert.equal((await resident(sessionId)).conversationEmployee, null);
   const beforeDefaultFollowup = (await state()).runs.length; await send('RESIDENT_NATIVE_AFTER_TEMP_NONE'); assert.equal((await state()).runs.length, beforeDefaultFollowup);
   const native = (await calls()).find(item => item.marker.includes('RESIDENT_NATIVE_AFTER_TEMP_NONE')); assert.ok(!native.tools?.some(name => name.startsWith('worker_')));
+  assert.match(activeToolSdk(native), /tools\.web_fetch:/);
+  assert.doesNotMatch(activeToolSdk(native), /tools\.worker_\w+:/);
   const activeContexts = native.messages.filter(message => message.source?.kind === 'runtime-context' && message.source?.form === 'snapshot').at(-1);
   assert.ok(!activeContexts?.source?.sections?.some(section => section.name === 'digital-worker:identity' || section.name === 'composable-workforce:task-context'));
   await expect(page.locator('[data-row-key^="session:"]')).toHaveCount(2);

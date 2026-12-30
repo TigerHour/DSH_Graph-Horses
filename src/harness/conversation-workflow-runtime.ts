@@ -279,8 +279,9 @@ export function registerConversationWorkflowRuntime(ctx: Context, deps: Conversa
       const contract = contracts.get(name);
       if (!contract) throw new Error(`工作流工具尚未声明：${name}`);
       turn.offeredTools.add(name);
-      const existing = agent.ctx.tools.get(name, agent);
-      // A PTC root owns its private program bindings, including the native skill.
+      // In Agent Mode get() sees run_code only. Check its scoped bindings too,
+      // so a workflow can never shadow another plugin's registered tool.
+      const existing = agent.ctx.tools.getRegistration(name, agent) ?? agent.ctx.tools.get(name, agent);
       if (name === 'skill' && (existing || agent.ctx.tools.get('run_code', agent))) continue;
       if (existing) throw new Error(`工作流工具与现有工具重名：${name}`);
       turn.toolDisposers.push(agent.ctx.tools.register({ ...contract, execute: (args, execution) => {

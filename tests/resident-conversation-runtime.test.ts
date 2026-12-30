@@ -71,8 +71,8 @@ async function fixture(t: TestContext) {
     ingestFor: async () => { counters.knowledgeIngest++; }, searchFor: async () => [], readFor: async () => undefined,
   };
   const ctx = new Context(), adapter = new OfflineAdapter();
-  for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolRegistry, FileSystem, WorkingDirectory, SkillRegistry, AgentRegistry]) await ctx.plugin(plugin);
-  await ctx.plugin(AgentLoop); await ctx.plugin(FileTools); await ctx.plugin(SkillTool);
+  for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolRegistry, FileSystem, WorkingDirectory, SkillRegistry, AgentRegistry]) await ctx.use(plugin);
+  await ctx.use(AgentLoop); await ctx.use(FileTools); await ctx.use(SkillTool);
   ctx.llm.registerAdapter(['resident-fixture'], adapter);
   ctx.systemPrompt.section({ name: 'resident-native-system', order: -1000, text: 'NATIVE_SYSTEM_IDENTITY_SENTINEL' });
   ctx.systemPrompt.context({ name: 'resident-native-policy', order: 0, required: true, text: 'NATIVE_REQUIRED_POLICY_SENTINEL' });

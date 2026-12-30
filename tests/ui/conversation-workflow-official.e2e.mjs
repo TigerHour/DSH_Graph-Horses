@@ -8,15 +8,15 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveCliInstallation } from '../../integration/harness-baseline.mjs';
+import { harnessVersion, resolveCliInstallation } from '../../integration/harness-baseline.mjs';
 import { redactWebAuth } from '../../integration/web-auth.mjs';
 import { installEmployeeSettingsFixture } from './employee-settings-offline.fixture.mjs';
-import { prepareOfficialPluginRuntime, waitForWorkforceApi } from './official-plugin-runtime.mjs';
+import { activeToolSdk, prepareOfficialPluginRuntime, waitForWorkforceApi } from './official-plugin-runtime.mjs';
 import { switchDshLocale } from './locale-switch.checks.mjs';
 import { closeFixtureBrowser } from './browser-cleanup.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-process.env.DSH_INSTALLATION_MANIFEST ||= resolve(root, '.local/official-validation-complete/node_modules/@deepseek-ai/dsh/package.json');
+process.env.DSH_INSTALLATION_MANIFEST ||= resolve(root, `.local/official-${harnessVersion}/node_modules/@deepseek-ai/dsh/package.json`);
 const installation = await resolveCliInstallation(root);
 const temp = await mkdtemp(resolve(tmpdir(), 'workforce-native-workflow-ui-'));
 const artifacts = resolve(process.env.WORKFORCE_CONVERSATION_UI_ARTIFACTS || resolve(root, 'artifacts/conversation-workflow-validation/official'));
@@ -86,11 +86,12 @@ class OfflineNativeAdapter extends LlmAdapter {
     const planningTarget = lastText.match(/WF_PLAN_TARGET:([a-zA-Z0-9-]+)/)?.[1];
     if (planningTarget && !request.messages.slice(request.messages.indexOf(last) + 1).some(message => message.role === 'tool')) {
       const id = ToolCallId('fixture-plan-919');
-      const args = JSON.stringify({ title: 'QA-实现接口规划', description: '按照已确认的接口要求实现并验证', employeeId: planningTarget,
+      const plan = JSON.stringify({ title: 'QA-实现接口规划', description: '按照已确认的接口要求实现并验证', employeeId: planningTarget,
         deliverables: ['可验证的接口实现'], acceptanceCriteria: ['接口测试通过'] });
+      const args = JSON.stringify({ description: '保存离线接口规划草稿', code: 'inspect(await tools.worker_plan_task(' + plan + '))' });
       yield { type: 'block-start', index: 0, blockType: 'tool-call' };
-      yield { type: 'tool-call-delta', index: 0, id, name: 'worker_plan_task', argumentsDelta: args };
-      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name: 'worker_plan_task', arguments: args } };
+      yield { type: 'tool-call-delta', index: 0, id, name: 'run_code', argumentsDelta: args };
+      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name: 'run_code', arguments: args } };
       yield { type: 'finish', reason: { kind: 'tool-calls' } }; return;
     }
     if (lastText.includes('WF_GATE_030')) {
@@ -771,6 +772,10 @@ try {
   await writeFile(resolve(artifacts, 'captured-native-requests.json'), JSON.stringify(await calls(), null, 2));
   const requests = (await calls()).filter(request => JSON.stringify(request).includes('WF_STEP_REQUIREMENTS_917'));
   assert.equal(requests.length, 2, 'one owner turn may contain the plan tool call and its final answer, without reserving a second run'); assert.equal(requests[0].model, 'owner-product');
+  assert.deepEqual(requests[0].tools, ['run_code']);
+  assert.match(activeToolSdk(requests[0]), /tools\.worker_plan_task:/, 'Agent Mode exposes the active workflow planning binding');
+  const planResult = requests[1].messages.find(message => message.role === 'tool' && message.toolCallId === 'fixture-plan-919');
+  assert.equal(JSON.parse(planResult.content[0].text).status, 'draft', 'the native run_code result returns the saved planning draft');
   assert.ok(JSON.stringify(requests[0].messages).includes('WF_NATIVE_PREHISTORY_A_917'), 'the same native session keeps pre-workflow history');
   assert.ok(requests[0].messages.some(message => message.role === 'user' && message.source?.kind === 'user-approval'
     && message.content.some(block => block.type === 'text' && block.text.includes('The user changed the approval policy') && block.text.includes('"never ask the user for approval"'))),
@@ -868,6 +873,9 @@ try {
   const currentContext = noneRequest.messages.filter(message => message.source?.kind === 'runtime-context').at(-1);
   assert.ok(!currentContext?.source.sections.some(section => section.name === 'composable-workforce:conversation-workflow'), 'None must remove active workflow context from the current native request');
   assert.ok(!noneRequest.tools?.some(name => name.startsWith('worker_')), 'None must remove workflow business tools');
+  assert.deepEqual(noneRequest.tools, ['run_code']);
+  assert.match(activeToolSdk(noneRequest), /tools\.read:/);
+  assert.doesNotMatch(activeToolSdk(noneRequest), /tools\.worker_\w+:/, 'None must also remove the SDK bindings');
   // Explicit native model selection is a real user action in this isolated fixture.
   // None preserves the restored native Session choice, without changing deployment defaults.
   await rpc('session/selectModel', { sessionId: a, provider: 'employee-settings-fixture', model: 'owner-developer' });

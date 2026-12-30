@@ -7,6 +7,7 @@ import { Context } from '@deepseek-ai/cordis';
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader';
 import Loader from '@deepseek-ai/cordis-plugin-loader';
 import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry';
+import McpServerManager from '@deepseek-ai/dsh-mcp-manager';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import { listEmployeeIntegrations } from '../src/harness/integration-catalog.js';
 import { listEmployeeCapabilities } from '../src/harness/capability-catalog.js';
@@ -39,6 +40,68 @@ test('MCP identities come from exact configuration, keep disabled and offline se
   const result = await listEmployeeIntegrations(ctx, ['mcp__docs__private__search', 'mcp__unconfigured__search']);
   assert.deepEqual(result.mcps.map(item => [item.id, item.available]), [['docs', false], ['docs__private', true], ['disabled', false], ['offline', false]]);
   assert.doesNotMatch(JSON.stringify(result), /SECRET|headers|env|url|command|unconfigured/);
+});
+
+test('Connectors exposes only configured MCP identities and live tools without credentials or retired records', async t => {
+  const ctx = fixture(t, { loader: loader(mcp('static')), mcpManager: { list: () => [
+    { name: 'docs__private', configured: true, status: { state: 'connected', toolCount: 4 }, authorization: { url: 'https://SECRET.invalid' } },
+    { name: 'offline', configured: true, status: { state: 'waiting-authorization', lastError: 'SECRET_ERROR' } },
+    { name: 'disabled', configured: true, status: { state: 'disabled' } },
+    { name: 'retired', configured: false, status: { state: 'failed', reason: 'cleanup' } },
+    { name: 'empty', configured: true, status: { state: 'connected', toolCount: 0 } },
+  ] } });
+  const native = await listEmployeeIntegrations(ctx, ['mcp__static__search', 'mcp__docs__private__search', 'mcp__offline__stale']);
+  assert.deepEqual(native.mcps.map(item => [item.id, item.available]), [
+    ['static', true], ['docs__private', true], ['offline', false], ['disabled', false], ['empty', false],
+  ]);
+  assert.doesNotMatch(JSON.stringify(native), /SECRET|authorization|toolCount|retired|lastError/);
+  const program = await listEmployeeIntegrations(ctx, ['run_code']);
+  assert.deepEqual(program.mcps.filter(item => item.available).map(item => item.id), ['docs__private']);
+  const restricted = await listEmployeeIntegrations(ctx, []);
+  assert.ok(restricted.mcps.every(item => !item.available));
+});
+
+test('an unavailable Connectors service preserves static declarations without leaking its error', async t => {
+  const ctx = fixture(t, { loader: loader(mcp('static')), mcpManager: { list: () => { throw new Error('SECRET_ERROR'); } } });
+  const result = await listEmployeeIntegrations(ctx, ['mcp__static__search']);
+  assert.equal(result.mcps[0]?.available, true);
+  assert.match(result.mcpError!, /部分服务/);
+  assert.doesNotMatch(JSON.stringify(result), /SECRET/);
+});
+
+test('the official MCP manager keeps a disabled connector offline when the plugin reads its catalog', async t => {
+  const ctx = fixture(t, { loader: loader(), tools: {} });
+  await ctx.use(McpServerManager, { servers: {
+    offline: { enabled: false, transport: 'streamable-http', url: 'https://offline.invalid/mcp', headers: { Authorization: 'SECRET' } },
+  } });
+  const result = await listEmployeeIntegrations(ctx, ['run_code']);
+  assert.deepEqual(result.mcps.map(item => [item.id, item.available]), [['offline', false]]);
+  assert.doesNotMatch(JSON.stringify(result), /SECRET|offline.invalid|Authorization/);
+  assert.deepEqual(ctx.mcpManager.list(), [{ name: 'offline', configured: true, status: { state: 'disabled' } }]);
+});
+
+test('Agent Mode catalog checks known tool registrations within the leased preset and leaves run_code unchanged', async t => {
+  const key = {};
+  const root = [{ name: 'run_code', description: 'Program' }];
+  let disposed = 0;
+  const ctx = fixture(t, {
+    loader: loader(mcp('static')), skills: { list: async () => [] },
+    mcpManager: { list: () => [{ name: 'restricted', configured: true, status: { state: 'connected', toolCount: 1 } }] },
+    agentPresets: { acquireScope: async () => ({ key, [Symbol.asyncDispose]: async () => { disposed++; } }) },
+    tools: {
+      getAll: (scope: unknown) => scope ? root : [{ name: 'mcp__static__search' }, { name: 'mcp__restricted__read' }],
+      getRegistration: (name: string, scope: unknown) => {
+        assert.equal(scope, key);
+        return ['read', 'mcp__static__search'].includes(name) ? { name, description: 'Scoped registration' } : undefined;
+      },
+    },
+  });
+  const result = await listEmployeeCapabilities(ctx);
+  assert.deepEqual(result.defaultTools.map(item => item.id), ['read']);
+  assert.deepEqual(result.mcps.map(item => [item.id, item.available]), [['static', true], ['restricted', false]]);
+  assert.deepEqual(result.specialTools.map(item => item.id), ['run_code']);
+  assert.deepEqual(root.map(item => item.name), ['run_code']);
+  assert.equal(disposed, 1);
 });
 
 test('default preset MCP declarations are included while other presets are not read and expressions are never evaluated', async t => {
@@ -84,7 +147,7 @@ test('integration failures remain independent and service absence has safe expli
 test('MCP native management targets match real Loader entry identities once and never guess an owner', async t => {
   const ctx = fixture(t);
   ctx.baseUrl = new URL('../', import.meta.url).href;
-  await ctx.plugin(Loader);
+  await ctx.use(Loader);
   await ctx.loader.root.update(['owned', 'user-patch', 'conflict', 'missing-entry-id', 'missing-package'].map(id => ({
     id: `mcp-${id}`, name: '@deepseek-ai/dsh-mcp-client', disabled: true,
     config: { serverName: id, env: { TOKEN: 'SECRET_ENV' }, url: 'https://SECRET_URL.invalid' },
@@ -151,11 +214,11 @@ test('default scope governs visible MCP tools and catalog leases release on both
 test('real official Loader and preset trees keep default and other preset MCP declarations separate', async t => {
   const ctx = fixture(t);
   ctx.baseUrl = new URL('../', import.meta.url).href;
-  await ctx.plugin(Loader);
+  await ctx.use(Loader);
   await ctx.loader.root.update([{ id: 'host', name: '@deepseek-ai/dsh-mcp-client', disabled: true, config: { serverName: 'host' } }]);
-  await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry); await ctx.plugin(AgentRegistry);
-  await ctx.plugin(AgentPresets, { default: 'default' });
+  await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore); await ctx.use(SessionProjectionRegistry); await ctx.use(AgentRegistry);
+  await ctx.use(AgentPresets, { default: 'default' });
   const unregisterDefault = await ctx.agentPresets.register({ id: 'default', plugins: [
     { id: 'default-docs', name: '@deepseek-ai/dsh-mcp-client', disabled: true, config: { serverName: 'default__docs' } },
   ] });

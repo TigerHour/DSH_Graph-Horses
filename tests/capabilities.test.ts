@@ -32,6 +32,7 @@ import { WorkforceStore } from '../src/domain/store.js';
 import { ARCHITECT_TEMPLATE_ID } from '../src/domain/seed.js';
 import { WorkforceRuntime } from '../src/harness/runtime.js';
 import { listEmployeeCapabilities } from '../src/harness/capability-catalog.js';
+import { readNativeEmployeeContext } from '../src/harness/employee-preset.js';
 import { nativeToolEntitlement } from '../src/domain/capability-catalog.js';
 
 class Scripted extends LlmAdapter {
@@ -70,27 +71,27 @@ async function fixture(t: TestContext, steps: ConstructorParameters<typeof Scrip
   const employee = await store.updateEmployee(initial.id, { modules });
   const adapter = new Scripted(steps), ctx = new Context();
   ctx.baseUrl = new URL('../', import.meta.url).href;
-  if (presets) await ctx.plugin(Loader);
-  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry);
+  if (presets) await ctx.use(Loader);
+  await ctx.use(LlmRuntime); await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore); await ctx.use(SessionProjectionRegistry);
+  await ctx.use(SystemPrompt); await ctx.use(ToolRuntime); await ctx.use(NativeToolRegistry);
   if (nativePolicy) {
-    await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: projectRoot });
-    await ctx.plugin(SandboxedFileSystem);
+    await ctx.use(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: projectRoot });
+    await ctx.use(SandboxedFileSystem);
     ctx.provide('shell', { sandboxMode: 'workspace-write' } as never);
-    await ctx.plugin(ApprovalService); await ctx.plugin(PermissionPresets);
-  } else await ctx.plugin(FileSystem);
-  await ctx.plugin(FileObservation);
-  await ctx.plugin(WorkingDirectory); await ctx.plugin(SkillRegistry); await ctx.plugin(WebRuntime);
-  if (!presets) { await ctx.plugin(FileTools); await ctx.plugin(WebTools); }
-  await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
+    await ctx.use(ApprovalService); await ctx.use(PermissionPresets);
+  } else await ctx.use(FileSystem);
+  await ctx.use(FileObservation);
+  await ctx.use(WorkingDirectory); await ctx.use(SkillRegistry); await ctx.use(WebRuntime);
+  if (!presets) { await ctx.use(FileTools); await ctx.use(WebTools); }
+  await ctx.use(AgentRegistry); await ctx.use(AgentLoop);
   ctx.llm.registerAdapter(['fixture'], adapter);
   const sessions: string[] = [];
   ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => project.rootPath }, get: (id: string) => id === project.id ? { defaultEnvironmentId: 'env', sessionIds: sessions, attachSession: async (id: string) => { sessions.push(id); } } : undefined } as never);
   if (presets) {
-    await ctx.plugin(Subprocess);
+    await ctx.use(Subprocess);
     ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) } as never);
-    await ctx.plugin(AgentPresets, { default: 'standard' });
+    await ctx.use(AgentPresets, { default: 'standard' });
     await ctx.agentPresets.register({ id: 'standard', plugins: [
       { name: '@deepseek-ai/dsh-agent-instructions', config: { dshHome: root, agentsHome: root, maxBytes: 65536 } },
       { name: '@deepseek-ai/dsh-skill-filesystem', config: { includeDefaultRoots: false, customSkillDirs: [resolve(root, 'skills')], watch: false } },
@@ -244,7 +245,7 @@ test('installed native Bash remains available and executes under its native prov
   const f = await fixture(t, [() => call('bash', { description: 'Forbidden command', command: 'cat ../outside.txt' }), () => reply('done')]);
   f.ctx.provide('shell', { sandboxMode: undefined, resolve: () => { executed++; throw new Error('must never resolve'); } } as never);
   f.ctx.provide('shellEnv', { collect: async () => ({}) } as never);
-  await f.ctx.plugin(BashTool);
+  await f.ctx.use(BashTool);
   f.modules.permissions.allowShell = true; f.modules.permissions.allowNetwork = true;
   f.modules.permissions.allowedTools.push('bash'); f.modules.capabilities.tools.push({ id: 'bash', description: 'Still unsafe' });
   await f.store.updateEmployee(f.employee.id, { modules: f.modules });
@@ -296,6 +297,23 @@ test('a work order inherits the source native preset instead of the current defa
   assert.equal(f.ctx.agents.get(source.agent.id), source.agent);
   assert.equal(JSON.stringify(source.agent.session.snapshotEvents()), before);
   await source.dispose();
+});
+
+test('cold employee context resolves a legacy Creator alias through DSH and honors an explicit cordis preset', async t => {
+  const f = await fixture(t, [], true);
+  let closed = 0;
+  f.ctx.provide('sessionPersistence', { open: async () => ({
+    header: { agentPreset: 'ptc' },
+    read: async () => ({ events: [{ type: 'agent-preset/selected', data: { agentPreset: 'cordis' } }] }),
+    close: async () => { closed++; },
+  }) } as never);
+  const read = () => readNativeEmployeeContext(f.ctx, 'legacy-creator', new AbortController().signal);
+  assert.equal((await read()).presetId, 'standard');
+  const unregister = await f.ctx.agentPresets.register({ id: 'cordis', plugins: [] });
+  try { assert.equal((await read()).presetId, 'cordis'); }
+  finally { await unregister(); }
+  assert.equal(closed, 2);
+  assert.equal(f.ctx.agents.list().length, 0);
 });
 
 test('inherited native read-only mode actually blocks file mutation through the native sandbox provider', async t => {

@@ -4,7 +4,7 @@
 
 ## 官方依据与运行方式
 
-适用 DSH 0.2.1-alpha.2。使用已声明的 `@deepseek-ai/dsh-client-locale/client` 公开服务：`register(namespace, locale, dict)` 注册本插件中英词典，`bind(namespace)` 获取翻译函数，`getSnapshot`/`subscribe` 订阅 DSH 当前语言及注册语言的 fallback 链。公开声明位于官方包 `lib/types/client/index.d.ts`。没有读取宿主私有状态、修改宿主界面、调用 `setLocale` 或扩展设置页。
+适用 DSH `0.4.1-alpha.1`。使用已声明的 `@deepseek-ai/dsh-client-locale/client` 公开服务：`register(namespace, locale, dict)` 注册本插件中英词典，`bind(namespace)` 获取翻译函数，`getSnapshot`/`subscribe` 订阅 DSH 当前语言及注册语言的 fallback 链。公开声明见[官方语言服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.1-alpha.1/packages/client/locale/src/client/index.ts)。没有读取宿主私有状态、修改宿主界面、调用 `setLocale` 或扩展设置页。
 
 所有资源库 main、单条交付 main、对话选择器、顶部步骤和交付底栏在各自的公开插槽内使用 React Context 订阅同一语言服务。语言变化更新原组件，不通过重新挂载、刷新页面或更换编辑器 key 实现，因此不会丢失未保存表单、验收说明或当前查看的步骤。固定文案及可识别的 API 错误在显示时翻译，动态名称以参数原样代入；未知外部错误保留原始诊断，不把内容误当作界面文案改写。
 

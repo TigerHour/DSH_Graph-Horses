@@ -19,7 +19,13 @@ export function rootLockMetadata(lockfile) {
   const root = lockfile.packages?.[''];
   return { version: lockfile.version, packages: { '': {
     version: root?.version, engines: root?.engines, peerDependencies: root?.peerDependencies,
+    ...(root?.peerDependenciesMeta && { peerDependenciesMeta: root.peerDependenciesMeta }),
+    ...(root?.devDependencies && { devDependencies: dshDependencies(root.devDependencies) }),
   } } };
+}
+
+function dshDependencies(dependencies) {
+  return Object.fromEntries(Object.entries(dependencies ?? {}).filter(([name]) => name.startsWith('@deepseek-ai/dsh-')));
 }
 
 export function validateVersionAlignment(manifest, lockfile) {
@@ -29,13 +35,23 @@ export function validateVersionAlignment(manifest, lockfile) {
   };
   requireVersion('package.version', manifest.version, version);
   requireVersion('engines.dsh', manifest.engines?.dsh);
-  const peers = Object.entries(manifest.peerDependencies ?? {}).filter(([name]) => name.startsWith('@deepseek-ai/dsh-'));
+  const peers = Object.entries(dshDependencies(manifest.peerDependencies));
   if (!peers.length) throw new Error('The package must declare its official DSH runtime peers.');
   for (const [name, peerVersion] of peers) requireVersion(`peerDependencies.${name}`, peerVersion);
   requireVersion('package-lock.version', lockfile.version, version);
   requireVersion('package-lock.packages[root].version', lockfile.packages?.['']?.version, version);
   requireVersion('package-lock.packages[root].engines.dsh', lockfile.packages?.['']?.engines?.dsh);
   for (const [name] of peers) requireVersion(`package-lock.packages[root].peerDependencies.${name}`, lockfile.packages?.['']?.peerDependencies?.[name]);
+  const root = lockfile.packages[''];
+  for (const [name, value] of Object.entries(dshDependencies(manifest.devDependencies))) {
+    requireVersion(`devDependencies.${name}`, value);
+    requireVersion(`package-lock.packages[root].devDependencies.${name}`, root.devDependencies?.[name]);
+  }
+  if (!isDeepStrictEqual(root.peerDependencies, manifest.peerDependencies) ||
+      !isDeepStrictEqual(root.peerDependenciesMeta, manifest.peerDependenciesMeta) ||
+      !isDeepStrictEqual(dshDependencies(root.devDependencies), dshDependencies(manifest.devDependencies))) {
+    throw new Error('Root dependency declarations differ from the manifest. Reinstall and update the lock metadata.');
+  }
   return { version, harnessVersion, dshRuntimePeers: peers.length };
 }
 

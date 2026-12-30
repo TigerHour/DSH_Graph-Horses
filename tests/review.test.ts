@@ -43,8 +43,8 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }, ada
   const modules = structuredClone(employee.modules); modules.model = { mode: 'override', provider: 'review', model: 'review' }; modules.capabilities.skills = []; modules.collaboration.allowedTemplateIds = [ARCHITECT_TEMPLATE_ID];
   employee = await store.updateEmployee(employee.id, { modules });
   const ctx = new Context();
-  for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolRegistry, AgentRegistry]) await ctx.plugin(plugin);
-  await ctx.plugin(AgentLoop); ctx.llm.registerAdapter(['review'], adapter);
+  for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolRegistry, AgentRegistry]) await ctx.use(plugin);
+  await ctx.use(AgentLoop); ctx.llm.registerAdapter(['review'], adapter);
   ctx.provide('workspaceRegistry', { environments: { mainDirectory: () => project.rootPath }, get: () => ({ defaultEnvironmentId: 'env', sessionIds: [], attachSession: async () => undefined }) } as never);
   // Exercises simultaneous admission and durable writes, not a one-second deadline.
   // A deadlocked delegation still fails the guard and the outcome assertions below.

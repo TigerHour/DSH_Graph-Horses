@@ -68,14 +68,14 @@ try {
   }
   managed = undefined;
   ctx = new Context();
-  await ctx.plugin(CredentialStore, { path: credentialPath, watch: false });
+  await ctx.use(CredentialStore, { path: credentialPath, watch: false });
   const ref = credentialRef('DEEPSEEK_API_KEY');
   if (!(await ctx.credentials.describe(ref)).configured) {
     report.status = 'unable-to-run'; report.reason = 'The official credential reference is not configured.'; throw new Error('PREFLIGHT_STOP');
   }
-  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
+  await ctx.use(LlmRuntime); await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore); await ctx.use(SessionProjectionRegistry);
+  await ctx.use(SystemPrompt); await ctx.use(ToolRuntime); await ctx.use(AgentRegistry); await ctx.use(AgentLoop);
   const eventFeed = new Map();
   ctx.on('session/event', (session, event) => {
     let events = eventFeed.get(session.id);

@@ -16,8 +16,8 @@ const packet = (id: string, layer: 'A' | 'B' | 'C' = 'B', body = '知识 evidenc
 
 async function fixture() {
   const ctx = new Context();
-  const dataScope = ctx.plugin(PersistedSessionDataService); await dataScope;
-  const scope = ctx.plugin(SessionStore); await scope;
+  const dataScope = ctx.use(PersistedSessionDataService); await dataScope;
+  const scope = ctx.use(SessionStore); await scope;
   const events: SessionEvent[] = [];
   ctx.on('session/event', (_session, event) => { events.push(event); });
   const log = checkSessionLog(SessionId('knowledge-surface-fixture'), undefined, undefined, undefined, 'snapshot');

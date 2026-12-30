@@ -10,7 +10,7 @@ export const WORKFLOW_TASK_SOURCE = 'composable-workforce-task-context';
 const LEGACY_TASK_CONTEXT = 'composable-workforce:task-context';
 const LEGACY_EMPLOYEE_CONTEXT = 'digital-worker:identity';
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'composable-workforce-task-context': {
       kind: 'composable-workforce-task-context';

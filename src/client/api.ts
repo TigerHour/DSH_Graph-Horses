@@ -26,6 +26,16 @@ export async function request<T>(path: string, body?: unknown, signal?: AbortSig
   return response.json() as Promise<T>;
 }
 
+/** Stop both handoff retries and delayed session navigation on client unload. */
+export function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((done, reject) => {
+    signal.throwIfAborted();
+    const cancel = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); done(); }, delayMs);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
 // Cold Web startup can briefly race the plugin route. Retry only this read,
 // never a command, authentication failure or invalid successful response.
 export async function readHandoffSessions(signal: AbortSignal): Promise<string[]> {
@@ -39,11 +49,7 @@ export async function readHandoffSessions(signal: AbortSignal): Promise<string[]
       signal.throwIfAborted();
       const status = (error as { status?: number })?.status;
       if (attempt >= 2 || !(error instanceof TypeError || status === 404 || status === 408 || (status && status >= 500))) throw error;
-      await new Promise<void>((done, reject) => {
-        const cancel = () => { clearTimeout(timer); reject(signal.reason); };
-        const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); done(); }, 200 * (attempt + 1));
-        signal.addEventListener('abort', cancel, { once: true });
-      });
+      await waitForRetry(200 * (attempt + 1), signal);
     }
   }
 }
@@ -91,7 +97,7 @@ export function createWorkforceClient(options: { onChange?: () => void; onOpenNa
     },
     workCommand: (action, payload, opts) => command(action, payload, opts),
     listCapabilities: projectId => request<EmployeeCapabilityCatalog>(`/capabilities${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`),
-    snapshot: () => request<WorkforceState>('/state'),
+    snapshot: signal => request<WorkforceState>('/state', undefined, signal),
     listModels: () => request<EmployeeModelCatalog>('/models'),
     saveEmployeeConfiguration: (input, opts) => command('employee.configuration.save', input, opts),
     saveTeam: (input, opts) => command('team.save', input, opts),

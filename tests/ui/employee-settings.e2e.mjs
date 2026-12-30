@@ -13,14 +13,14 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveCliInstallation } from '../../integration/harness-baseline.mjs';
-import { authenticateWeb, redactWebAuth } from '../../integration/web-auth.mjs';
+import { harnessVersion, resolveCliInstallation } from '../../integration/harness-baseline.mjs';
+import { redactWebAuth } from '../../integration/web-auth.mjs';
 import { installEmployeeSettingsFixture, seedEmployeeSettingsFixture } from './employee-settings-offline.fixture.mjs';
-import { prepareOfficialPluginRuntime } from './official-plugin-runtime.mjs';
+import { prepareOfficialPluginRuntime, waitForWorkforceApi } from './official-plugin-runtime.mjs';
 import { switchDshLocale } from './locale-switch.checks.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-process.env.DSH_INSTALLATION_MANIFEST ||= resolve(root, '.local/official-validation-complete/node_modules/@deepseek-ai/dsh/package.json');
+process.env.DSH_INSTALLATION_MANIFEST ||= resolve(root, `.local/official-${harnessVersion}/node_modules/@deepseek-ai/dsh/package.json`);
 const installation = await resolveCliInstallation(root);
 const temp = await mkdtemp(resolve(tmpdir(), 'workforce-employee-settings-ui-'));
 const artifacts = resolve(process.env.WORKFORCE_EMPLOYEE_UI_ARTIFACTS || resolve(root, 'artifacts/ui'));
@@ -53,6 +53,13 @@ async function availablePort() {
   return address.port;
 }
 async function wikiWorkers() {
+  if (process.platform === 'win32') {
+    const script = `Get-CimInstance Win32_Process -Filter "ParentProcessId = ${child.pid}" | Where-Object { $_.CommandLine.Contains($env:WORKFORCE_TEST_ENGINE) } | Select-Object -ExpandProperty ProcessId`;
+    const rows = await new Promise((done, reject) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      windowsHide: true, encoding: 'utf8', env: { ...process.env, WORKFORCE_TEST_ENGINE: resolve(installedPluginRoot, 'lib/llm-wiki/engine.cjs') },
+    }, (error, stdout) => error ? reject(error) : done(stdout)));
+    return rows.trim().split(/\s+/).filter(Boolean).map(Number);
+  }
   const rows = await new Promise((done, reject) => execFile('/bin/ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }, (error, stdout) => error ? reject(error) : done(stdout)));
   return rows.split('\n').flatMap(line => {
     const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
@@ -78,22 +85,17 @@ async function startHarness() {
   llmCallsPath = fixture.llmCallsPath;
   const pluginVersion = JSON.parse(await readFile(resolve(packageDirectory, 'package.json'), 'utf8')).version;
   await writeFile(resolve(profile, 'package.json'), JSON.stringify({ name: 'employee-settings-ui-test', private: true, type: 'module', dependencies: { 'dsh-plugin-composable-workforce': uiArchive ? `file:${uiArchive}` : pluginVersion, 'dsh-plugin-employee-settings-fixture': '0.0.0', 'dsh-plugin-employee-disabled-fixture': '0.0.0' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-plugin-composable-workforce', 'dsh-plugin-employee-settings-fixture'] } } }));
-  await writeFile(resolve(profile, 'cordis.patch.yml'), `- id: composable-workforce\n  config:\n    statePath: ${JSON.stringify(resolve(temp, 'workforce.json'))}\n- id: agent-default-model\n  config:\n    provider: employee-settings-fixture\n    model: offline\n- insert:\n    - id: employee-fixture-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: employee-fixture__docs\n        transport: stdio\n        command: ${JSON.stringify(process.execPath)}\n        args: [${JSON.stringify(mcpServerPath)}]\n    - id: disabled-fixture-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      disabled: true\n      config:\n        serverName: disabled-fixture\n        transport: stdio\n        command: ${JSON.stringify(process.execPath)}\n        args: [${JSON.stringify(mcpServerPath)}]\n`);
+  await writeFile(resolve(profile, 'cordis.patch.yml'), `- id: composable-workforce\n  config:\n    statePath: ${JSON.stringify(resolve(temp, 'workforce.json'))}\n- id: agent-default-model\n  config:\n    provider: employee-settings-fixture\n    model: offline\n- insert:\n    - id: employee-fixture-mcp\n      name: '@deepseek-ai/dsh-mcp-manager/server'\n      config:\n        serverName: employee-fixture__docs\n        transport: stdio\n        command: ${JSON.stringify(process.execPath)}\n        args: [${JSON.stringify(mcpServerPath)}]\n    - id: disabled-fixture-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      disabled: true\n      config:\n        serverName: disabled-fixture\n        transport: stdio\n        command: ${JSON.stringify(process.execPath)}\n        args: [${JSON.stringify(mcpServerPath)}]\n`);
   const port = await availablePort(); const base = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, [installation.entry, '--profile', 'web', '--port', String(port), '--no-open'], {
     cwd: temp,
     // Deliberately do not inherit API keys, user HOME, project variables or configured providers.
-    env: { PATH: process.env.PATH, HOME: temp, USERPROFILE: temp, XDG_CONFIG_HOME: resolve(temp, 'config'), DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', NO_PROXY: '127.0.0.1,localhost', LANG: 'en_US.UTF-8', TERM: 'dumb' },
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: temp, TMP: temp, HOME: temp, USERPROFILE: temp, XDG_CONFIG_HOME: resolve(temp, 'config'), DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', NO_PROXY: '127.0.0.1,localhost', LANG: 'en_US.UTF-8', TERM: 'dumb' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log = (log + chunk.toString()).slice(-50000); });
-  for (let attempt = 0; attempt < 180; attempt++) {
-    if (child.exitCode !== null) throw new Error(`Temporary official Harness exited: ${redactWebAuth(log)}`);
-    if (!cookie) cookie = (await authenticateWeb(log, base).catch(() => undefined))?.cookie || '';
-    if (cookie && (await fetch(`${base}/digital-workers/api/state`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(1000) }).catch(() => null))?.ok) return base;
-    await delay(250);
-  }
-  throw new Error(`Temporary Harness did not become ready: ${redactWebAuth(log)}`);
+  cookie = await waitForWorkforceApi(child, base, () => log);
+  return base;
 }
 
 async function verifyRoleLayout(editor, discardDraft) {
@@ -195,7 +197,8 @@ try {
   const post = async (path, payload) => { const response = await fetch(`${base}${path}`, { method: 'POST', headers: { Cookie: cookie, Origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); assert.ok(response.ok, await response.clone().text()); return response.json(); };
   const command = (action, payload) => post('/digital-workers/api/command', { action, payload });
   const snapshot = () => get('/digital-workers/api/state');
-  const { employee, peer, team } = await seedEmployeeSettingsFixture(command, await snapshot());
+  const initial = await snapshot();
+  const { employee, peer, team } = await seedEmployeeSettingsFixture(command, initial);
   const { result: teamWithWorkflow } = await command('team.save', { id: team.id, name: team.name, description: 'TEAM_DESCRIPTION_PRESERVED_UI', knowledgeEnabled: true, members: team.members,
     workflows: [{ id: 'retained-workflow', name: '保留工作流', maxAttempts: 2, steps: [{ id: 'lead-review', name: '资料核验', memberId: 'lead', instruction: 'OFFLINE_ONLY_KEEP_WORKFLOW', outputs: ['核验记录'], acceptanceCriteria: ['注明依据'] }] }] });
   Object.assign(team, teamWithWorkflow);
@@ -303,9 +306,13 @@ try {
   assert.ok(title && title.height <= 52, `Employee title should be compact: ${JSON.stringify(title)}`);
   metrics.headerHeight = header.height; metrics.titleHeight = title.height;
   const employeeRows = page.locator('.wf-sidebar > .wf-employee-nav-item');
-  await expect(employeeRows).toHaveCount(2);
+  // Seeding updates the bundled architect in place and appends a single QA peer.
+  const expectedNames = initial.templates.filter(row => row.status !== 'archived')
+    .map(row => row.id === employee.id ? employee.name : row.name).concat(peer.name);
+  assert.ok(expectedNames.includes(employee.name));
+  await expect(employeeRows).toHaveCount(expectedNames.length);
   const employeeList = await navRowLayouts(employeeRows);
-  assert.deepEqual(employeeList.map(row => row.name).sort(), [employee.name, peer.name].sort());
+  assert.deepEqual(employeeList.map(row => row.name).sort(), expectedNames.sort());
   assert.ok(employeeList.every(row => row.title === row.name && row.children.join(',') === 'svg,span' && row.lineCount === 1 && row.extraStatus === 0 && row.height >= 31 && row.height <= 34 && row.icon.width === '14' && row.icon.height === '14' && Math.abs(row.icon.renderedWidth - 14) <= .1 && Math.abs(row.icon.renderedHeight - 14) <= .1 && row.style.whiteSpace === 'nowrap' && row.style.textOverflow === 'ellipsis'), `Employee rows use one compact name line, an actual 14px icon, full-name tooltip and no avatar or status row: ${JSON.stringify(employeeList)}`);
   await page.screenshot({ path: resolve(artifacts, 'employee-list-compact-desktop.png') });
   await expect(page.getByRole('group', { name: '配置范围', exact: true })).toHaveCount(0);
@@ -677,7 +684,11 @@ try {
   picker = page.getByRole('dialog', { name: '添加优先 MCP', exact: true });
   await expect(picker.getByRole('button', { name: '接入说明 disabled-fixture', exact: true })).toBeEnabled();
   await picker.getByRole('button', { name: '接入说明 disabled-fixture', exact: true }).click();
-  await expect(picker.getByRole('region', { name: 'MCP 接入说明', exact: true })).toContainText('cordis.patch.yml');
+  const mcpGuide = picker.getByRole('region', { name: 'MCP 接入说明', exact: true });
+  await expect(mcpGuide).toContainText('$DSH_HOME/profiles/<name>/cordis.patch.yml');
+  await expect(mcpGuide).toContainText('连接器');
+  await expect(mcpGuide.getByRole('button', { name: '打开 DSH 插件页面', exact: true })).toBeEnabled();
+  await expect(mcpGuide.getByRole('link')).toHaveAttribute('href', `https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v${harnessVersion}/docs/user/guide/mcp-memory.zh.md`);
   await picker.getByRole('button', { name: '返回 MCP 列表', exact: true }).click();
   await picker.getByRole('button', { name: '添加 employee-fixture__docs', exact: true }).click();
   await mcpGroup.getByRole('button', { name: '移除 employee-fixture__docs', exact: true }).click();
@@ -763,7 +774,11 @@ try {
   assert.deepEqual(await categories.getByRole('switch').allTextContents(), Array.from({ length: 3 }, () => '自动归档'));
   await expect(categories.locator('small, p, .wf-knowledge-category-description')).toHaveCount(0);
   await expect(knowledge.locator('.wf-knowledge-toolbar, .wf-knowledge-navigation, .wf-knowledge-processing, .wf-knowledge-settings')).toHaveCount(0);
-  await expect(knowledge.locator('select, details')).toHaveCount(0);
+  const usage = knowledge.locator(':scope > details.wf-knowledge-compilation-usage');
+  await expect(usage).toHaveCount(1);
+  await expect(usage.locator(':scope > summary')).toHaveText('知识整理调用记录');
+  await expect(usage.locator(':scope > summary')).toBeVisible();
+  await expect(knowledge.locator('select, details:not(.wf-knowledge-compilation-usage, .wf-knowledge-compilation-usage *)')).toHaveCount(0);
   const verifyKnowledgeGeometry = async name => {
     const flow = knowledge.locator('.wf-knowledge-flow');
     await expect(flow).toHaveText('影子员工资料管理：A 原始资料 > B 知识重组 > C 概念综述');
@@ -775,6 +790,8 @@ try {
       const browser = browserElement.getBoundingClientRect();
       const flow = element.querySelector('.wf-knowledge-flow');
       const flowBox = flow.getBoundingClientRect();
+      const usage = element.querySelector(':scope > details.wf-knowledge-compilation-usage');
+      const usageBox = usage.getBoundingClientRect();
       const flowStyle = getComputedStyle(flow);
       const flowRange = document.createRange(); flowRange.selectNodeContents(flow);
       const flowLayout = { top: flowBox.top, bottom: flowBox.bottom, height: flowBox.height, fontSize: flowStyle.fontSize, lineHeight: flowStyle.lineHeight,
@@ -788,17 +805,28 @@ try {
         const trackBox = group.querySelector('.wf-knowledge-switch-track').getBoundingClientRect();
         const labelBox = group.querySelector(':scope > span:last-child').getBoundingClientRect(); const groupBox = group.getBoundingClientRect();
         const innerRight = cardBox.right - parseFloat(cardStyle.borderRightWidth) - parseFloat(cardStyle.paddingRight);
-        return { trackLeft: trackBox.left, trackRight: trackBox.right, labelLeft: labelBox.left, labelRight: labelBox.right, groupRight: groupBox.right, cardInnerRight: innerRight, rightGap: innerRight - groupBox.right };
+        const heading = card.querySelector('strong').getBoundingClientRect();
+        return { trackLeft: trackBox.left, trackRight: trackBox.right, labelLeft: labelBox.left, labelRight: labelBox.right, groupRight: groupBox.right, cardInnerRight: innerRight, rightGap: innerRight - groupBox.right,
+          stacked: trackBox.top >= heading.bottom && Math.abs(trackBox.left - heading.left) <= 1, labelHidden: labelBox.width === 0 };
       });
-      return { height: rect.height, bottom: rect.bottom, mainHeight: browser.height, mainBottom: browser.bottom, cardHeights: cardBoxes.map(card => card.height), mainTop: browser.top, categoriesBottom: Math.max(...cardBoxes.map(card => card.bottom)), categoryFontSizes, archiveFontSizes, switchTrackHeights, archiveLayouts, flow: flowLayout };
+      return { height: rect.height, bottom: rect.bottom, mainHeight: browser.height, mainBottom: browser.bottom, cardHeights: cardBoxes.map(card => card.height), mainTop: browser.top, categoriesBottom: Math.max(...cardBoxes.map(card => card.bottom)), categoryFontSizes, archiveFontSizes, switchTrackHeights, archiveLayouts, flow: flowLayout,
+        usage: { open: usage.open, top: usageBox.top, height: usageBox.height, bottom: usageBox.bottom } };
     });
-    assert.ok(sizes.cardHeights.every(height => height >= 32 && height <= 54), `${name}: category cards remain compact: ${JSON.stringify(sizes)}`);
-    assert.ok(sizes.mainHeight >= sizes.height - 66 - sizes.flow.height - sizes.flow.gap, `${name}: knowledge display receives remaining space after its single-line footer: ${JSON.stringify(sizes)}`);
+    // The 860px window leaves less than 600px for the knowledge container.
+    const stacked = name === 'narrow';
+    assert.ok(sizes.cardHeights.every(height => stacked ? height === 64 : height >= 32 && height <= 54), `${name}: category cards remain compact: ${JSON.stringify(sizes)}`);
+    assert.ok(!sizes.usage.open && sizes.usage.top >= sizes.flow.bottom && sizes.usage.height <= 32 && sizes.usage.bottom <= sizes.bottom + 1,
+      `${name}: the collapsed usage log fits below the flow explanation: ${JSON.stringify(sizes)}`);
+    assert.ok(sizes.mainHeight >= sizes.height - Math.max(...sizes.cardHeights) - sizes.flow.height - sizes.usage.height - 3 * sizes.flow.gap - 1,
+      `${name}: the graph fills the space above the explanation and usage log: ${JSON.stringify(sizes)}`);
     assert.ok(sizes.categoriesBottom <= sizes.mainTop, `${name}: all four categories appear above the graph: ${JSON.stringify(sizes)}`);
-    assert.deepEqual(sizes.categoryFontSizes, Array(4).fill('14px'), `${name}: all category names use the larger readable text`);
+    assert.deepEqual(sizes.categoryFontSizes, Array(4).fill(stacked ? '12px' : '14px'), `${name}: category text follows the responsive layout`);
     assert.deepEqual(sizes.archiveFontSizes, Array(3).fill('12px'), `${name}: archive prompts use readable supporting text`);
     assert.ok(sizes.switchTrackHeights.length === 3 && sizes.switchTrackHeights.every(height => Math.abs(height - 11.2) <= .1), `${name}: switches use the requested reduced track height: ${JSON.stringify(sizes.switchTrackHeights)}`);
-    assert.ok(sizes.archiveLayouts.length === 3 && sizes.archiveLayouts.every(layout => layout.trackRight <= layout.labelLeft && Math.abs(layout.rightGap) <= 1), `${name}: each archive control keeps its switch left of the text and aligns the full group with the card's inner right edge: ${JSON.stringify(sizes.archiveLayouts)}`);
+    assert.ok(sizes.archiveLayouts.length === 3 && sizes.archiveLayouts.every(layout => stacked
+      ? layout.stacked && layout.labelHidden
+      : !layout.labelHidden && layout.trackRight <= layout.labelLeft && Math.abs(layout.rightGap) <= 1),
+    `${name}: archive controls align below the heading in narrow cards and to its right in wide cards: ${JSON.stringify(sizes.archiveLayouts)}`);
     assert.ok(sizes.flow.followsGraph && sizes.flow.top >= sizes.mainBottom - 1 && sizes.flow.bottom <= sizes.bottom + 1, `${name}: the visible flow explanation directly follows the graph: ${JSON.stringify(sizes.flow)}`);
     assert.equal(sizes.flow.lineCount, 1, `${name}: the flow explanation remains on one line`);
     assert.ok(sizes.flow.height >= 17 && sizes.flow.height <= 20, `${name}: the flow explanation stays compact`);
@@ -1488,7 +1516,13 @@ try {
   metrics.groupedOverview.narrow = await verifyGroupedOverview('narrow');
   await page.screenshot({ path: resolve(artifacts, 'employee-settings-knowledge-narrow.png'), animations: 'disabled' });
   await page.setViewportSize({ width: 1512, height: 440 });
+  // The first-visit guide shares the available height with the graph. Close it
+  // using the host-visible control before exercising the short-window toolbar.
+  const quickStart = page.getByRole('button', { name: '快速上手', exact: true });
+  if (await quickStart.getAttribute('aria-expanded') === 'true') await quickStart.click();
+  await expect(quickStart).toHaveAttribute('aria-expanded', 'false');
   metrics.knowledgeLayout.short = await verifyKnowledgeGeometry('short');
+  assert.ok(metrics.knowledgeLayout.short.mainHeight > 100, 'The graph has space for its toolbar and nodes after closing Quick start');
   await fitGraph();
   metrics.groupedOverview.short = await verifyGroupedOverview('short');
   await page.screenshot({ path: resolve(artifacts, 'employee-settings-knowledge-short.png'), animations: 'disabled' });

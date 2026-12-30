@@ -2,7 +2,7 @@
 
 ## Chat 例外
 
-实际目录名为Chat（大小写无关）的工作区不提供本页工作流服务；旧绑定保留但不路由/调度，UI不显示选择器或步骤。Chat仅在明确@独立员工后启动独立工作单；通用旧员工会话恢复与workflow操作分开。见[Chat规则](chat-workspace.md)。以下工作流规则用于其他项目目录。
+主目录名为 `Chat`（忽略大小写）的工作区使用[常驻和临时员工](chat-workspace.md)，不显示工作流入口或步骤。普通 `@` 在同一对话中生效，旧工作单仍可恢复。以下规则适用于其他项目目录。
 
 ## 目标与确定的规则
 
@@ -22,11 +22,11 @@
 
 ## 官方扩展边界与位置降级
 
-基线为 DSH 0.2.1-alpha.2。使用公开 `conversation.input.left`、`conversation.session.header.utilities`、Agent 的 prompt assembly/request/turn 生命周期、工具注册与单调 guard，不修改宿主或替换原生组件。
+当前基线为 DSH `0.4.1-alpha.1`。使用公开 `conversation.input.left`、`conversation.session.header.utilities`、Agent 的 prompt assembly/request/turn 生命周期、工具注册与单调 guard，不修改宿主或替换原生组件。
 
 当前官方没有跨越标题和标签两行的附加区域。0.21 起步骤条使用右对齐的 `header.utilities`，顺序在原生打开方式下拉之前，保留原生标题、其他 actions 及对话/轨迹。通过自身响应宽度扩展显示空间；右侧与原生打开方式控件外界按当前官方 8px gap 加自身 28px 间距得到 36px。左边界不能与下一行“轨迹”精确绑定；高度变化只自然撑开自身宿主行，不越界覆盖原生内容。这是明确降级，不冒称红框位置完全一致。
 
-原生 prompt 先 assembly 后 pre-step，因此在首次 assembly 冻结本 turn 的选择、负责人和模型，加载必备技能与知识入口；pre-step 与工具调用继续检查权限和绑定。身份作为 required runtime context，不覆盖完整原生 preset。工作流选择为“无”时不再注入负责人身份/模型/业务工具。
+在 `agent/inbox/claimed` 领取消息时选择本轮岗位模型并注册允许的业务工具，随后在 `system-prompt/assemble` 中准备负责人、必备技能和知识入口。`agent/pre-step` 和工具执行守卫继续核对权限与绑定。工作流为“无”时不再注入负责人身份、模型或业务工具。
 
 “无”恢复 DSH 自身的模型选择规则：用户明确选择的原生模型优先，否则沿用原生 `lastUsed`。上一轮实际由员工模型完成时，它可能仍是原生最近使用的模型；这只表示原生模型选择，不保留员工身份或业务工具。插件不为了“无”回滚初始模型，也不隐式改写全局模型默认。
 
@@ -49,8 +49,8 @@ npm run typecheck
 npm test
 npm run build
 npm pack --pack-destination artifacts --json
-WORKFORCE_UI_ARCHIVE=artifacts/dsh-plugin-composable-workforce-0.26.0.tgz node tests/ui/conversation-workflow-official.e2e.mjs
-node tests/plugin-lifecycle.mjs artifacts/dsh-plugin-composable-workforce-0.26.0.tgz
+WORKFORCE_UI_ARCHIVE=artifacts/dsh-plugin-composable-workforce-0.4.1.tgz node tests/ui/conversation-workflow-official.e2e.mjs
+node tests/plugin-lifecycle.mjs artifacts/dsh-plugin-composable-workforce-0.4.1.tgz
 ```
 
 用 Node test/tsx 验证默认/覆盖/None、独立安装、归属、版本冲突、重复安装、下属名册、验收与返工；用真实 Cordis/Agent 生命周期验证同一会话与首请求上下文/工具、完整 native preset、模型切换、取消和卸载；浏览器验证菜单位置、键盘、步骤颜色与点击、跨对话继承和手动覆盖、刷新恢复以及旧弹框消失。正式归档与 SHA-256、官方未修改宿主生命周期记录绑定。

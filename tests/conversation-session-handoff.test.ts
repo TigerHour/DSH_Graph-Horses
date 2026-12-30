@@ -46,11 +46,11 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
   modules.capabilities.skills = [];
   employee = await store.updateEmployee(employee.id, { modules });
   const ctx = new Context();
-  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry); await ctx.plugin(AgentRegistry);
-  if (durable) await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' });
-  await ctx.plugin(AgentLoop);
+  await ctx.use(LlmRuntime); await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore); await ctx.use(SessionProjectionRegistry);
+  await ctx.use(SystemPrompt); await ctx.use(ToolRuntime); await ctx.use(NativeToolRegistry); await ctx.use(AgentRegistry);
+  if (durable) await ctx.use(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' });
+  await ctx.use(AgentLoop);
   ctx.systemPrompt.section({ name: 'native-complete', order: 0, complete: true, text: 'NATIVE_HANDOFF_SYSTEM' });
   const adapter = new ScriptedAdapter(scripts); ctx.llm.registerAdapter(['fixture'], adapter);
   const attached: string[] = [];
@@ -219,7 +219,7 @@ test('an idle retained Agent keeps a real approval-policy notice instead of disp
   const f = await fixture(t, [() => text('RETAINED_POLICY_REPLY')]);
   const run = await f.start(); const id = run.sessionId!;
   const agent = f.ctx.agents.get(SessionId(id))!;
-  await f.ctx.plugin(ApprovalService, { policy: 'ask' });
+  await f.ctx.use(ApprovalService, { policy: 'ask' });
   f.ctx.approval.setPolicy(agent, 'never');
   assert.equal(agent.status, 'idle', 'the official policy notification does not wake the model driver');
   assert.equal(agent.inbox.nextTurn.length, 0);

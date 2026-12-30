@@ -1,10 +1,10 @@
 # 可组装数字员工基座
 
-> **0.4.0 在官方全局面板内增加项目工作台。** 约束见[官方插件边界](../decisions/001-official-plugin-boundary.md)，模板、实例与 JSON 交换关系见 [graph_horses 契约](graph-horses.md)。历史自加工作区插槽已从插件接入中移除。
+> **历史版本 0.4.0 曾在全局面板内增加项目工作台。当前项目入口位于[原生对话](project-entry-current.md)。** 约束见[官方插件边界](../decisions/001-official-plugin-boundary.md)，模板、实例与 JSON 交换关系见 [graph_horses 契约](graph-horses.md)。历史自加工作区插槽已从插件接入中移除。
 
-本基座为 DeepSeek Harness 0.2.1-alpha.2 的独立 Host + Client 插件，通过官方公开服务和客户端插槽接入，不要求修改宿主。员工执行复用 Harness 原生 Agent、模型、会话和工作区服务。插件独立构建和分发，运行时共享宿主进程与页面。
+本基座为 DeepSeek Harness `0.4.1-alpha.1` 的独立 Host + Client 插件，通过官方公开服务和客户端插槽接入，不要求修改宿主。员工执行复用 Harness 原生 Agent、模型、会话和工作区服务。插件独立构建和分发，运行时共享宿主进程与页面。
 
-新版宿主的分层职责和接口差异见 [Harness 0.2.1 架构说明](../../integration/architecture-0.2.1.md)。
+当前公开接口和安装说明见[接入指南](../../integration/README.md)。早期宿主的分层职责和接口差异见 [Harness 0.2.1 架构说明](../../integration/architecture-0.2.1.md)。
 
 ## 用户入口与分层
 

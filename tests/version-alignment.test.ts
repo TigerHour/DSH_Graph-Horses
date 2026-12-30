@@ -67,6 +67,21 @@ test('stale lockfile versions or root peer metadata block release', () => {
   assert.throws(() => validateVersionAlignment(manifest, lockfile), /package-lock.packages\[root\].peerDependencies/);
 });
 
+test('DSH development services and optional peers stay aligned even in the packed metadata', () => {
+  const { manifest, lockfile } = fixture();
+  const deps = { '@deepseek-ai/dsh-agent-loop': harnessVersion, typescript: '~6.0.3' };
+  const meta = { '@deepseek-ai/dsh-agent': { optional: true } };
+  Object.assign(manifest, { devDependencies: deps, peerDependenciesMeta: meta });
+  Object.assign(lockfile.packages[''], { devDependencies: { ...deps }, peerDependenciesMeta: meta });
+  const snapshot = rootLockMetadata(lockfile);
+  assert.ok(validateVersionAlignment(manifest, snapshot));
+  assert.deepEqual(snapshot.packages[''].devDependencies, { '@deepseek-ai/dsh-agent-loop': harnessVersion });
+  deps['@deepseek-ai/dsh-agent-loop'] = '^' + harnessVersion;
+  assert.throws(() => validateVersionAlignment(manifest, snapshot), /devDependencies/);
+  deps['@deepseek-ai/dsh-agent-loop'] = harnessVersion;
+  assert.throws(() => validateVersionAlignment({ ...manifest, peerDependenciesMeta: {} }, snapshot), /dependency declarations/);
+});
+
 test('an extracted package explicitly checks root metadata while development rejects a missing or stale real lock', async t => {
   const root = await mkdtemp(resolve(tmpdir(), 'workforce-version-metadata-'));
   t.after(() => rm(root, { recursive: true, force: true }));

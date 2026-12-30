@@ -7,6 +7,15 @@ import { access, cp, lstat, mkdir, readFile, realpath, symlink } from 'node:fs/p
 import { createRequire } from 'node:module';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 
+/** Agent Mode exposes its callable bindings inside the active tools:sdk prompt section. */
+export function activeToolSdk(request) {
+  // DSH can retain the original system prompt and append a newer SDK projection.
+  const prompt = request.messages.findLast(message => message.role === 'system' && message.source?.kind === 'system-prompt'
+    && message.source.sections.some(section => section.name === 'tools:sdk'));
+  const sdk = prompt?.source.sections.find(section => section.name === 'tools:sdk' && section.state === 'active');
+  return sdk ? prompt.content[sdk.contentIndex].text : '';
+}
+
 /** Verify both launcher and SDK packages belong to the same actual npm installation. */
 export async function officialSdkNamespace(installation) {
   const manifest = await realpath(installation.manifest);

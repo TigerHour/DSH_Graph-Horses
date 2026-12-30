@@ -11,11 +11,11 @@ import { harnessVersion, resolveCliInstallation } from '../integration/harness-b
 
 const root = process.cwd();
 assert.ok(process.env.DSH_UPGRADE_FROM_MANIFEST, 'Provide the official previous DSH package.json');
-assert.ok(process.env.DSH_UPGRADE_FROM_ARCHIVE, 'Provide the previous public plugin archive');
+const prior = JSON.parse(await readFile(resolve(root, 'integration/verification-0.4.0-dsh-alpha.1.json'), 'utf8'));
 const previous = resolve(process.env.DSH_UPGRADE_FROM_MANIFEST);
-const oldArchive = resolve(process.env.DSH_UPGRADE_FROM_ARCHIVE);
+const oldArchive = resolve(process.env.DSH_UPGRADE_FROM_ARCHIVE || resolve(root, 'releases', prior.plugin.buildTag, prior.plugin.archive.file));
 const oldHash = createHash('sha256').update(await readFile(oldArchive)).digest('hex');
-assert.equal(oldHash, '09f9d0f0864d458d4dd87908f84edd7fe749516bdd58e3c8b755f1a6c92b58f5', 'Use the verified 0.3.0 archive');
+assert.equal(oldHash, prior.plugin.archive.sha256, 'Use the previous verified archive');
 const current = await resolveCliInstallation(root);
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const archive = resolve(process.argv[2] || `artifacts/dsh-plugin-composable-workforce-${pkg.version}.tgz`);
@@ -26,7 +26,7 @@ const checks = [];
 const installation = resolve(home, 'profiles/web/node_modules', pkg.name);
 async function inspectBundle(expectedDsh) {
   const installed = JSON.parse(await readFile(resolve(installation, 'package.json'), 'utf8'));
-  assert.equal(installed.version, expectedDsh === harnessVersion ? pkg.version : '0.3.0');
+  assert.equal(installed.version, expectedDsh === harnessVersion ? pkg.version : prior.plugin.version);
   assert.equal(installed.engines.dsh, expectedDsh, 'an upgrade must replace the old DSH build');
   return createHash('sha256').update(await readFile(resolve(installation, installed.main))).digest('hex');
 }
@@ -59,10 +59,12 @@ async function start(manifest) {
   throw Error('Previous or upgraded host did not serve the authenticated state route. ' + redactWebAuth(log));
 }
 try {
-  assert.equal(JSON.parse(await readFile(previous, 'utf8')).version, '0.3.0-rc.4');
+  const oldHost = JSON.parse(await readFile(previous, 'utf8'));
+  assert.equal(oldHost.name, prior.host.name);
+  assert.equal(oldHost.version, prior.host.version);
   const args = ['--config.auto-install-peers=false', '--config.strict-peer-dependencies=false', '--ignore-scripts'];
   await cli(previous, 'plugin', '--profile', 'web', 'add', oldArchive, ...args);
-  const previousEntry = await inspectBundle('0.3.0-rc.4');
+  const previousEntry = await inspectBundle(prior.host.version);
   let connection = await start(previous);
   const template = connection.state.templates[0], modules = structuredClone(template.modules);
   modules.responsibilities.mission = 'UPGRADE_PRESERVED_CUSTOM_MISSION';
@@ -80,7 +82,7 @@ try {
   const currentEntry = await inspectBundle(harnessVersion);
   assert.notEqual(currentEntry, previousEntry);
   assert.equal(currentEntry, createHash('sha256').update(await readFile(resolve(root, pkg.main))).digest('hex'));
-  checks.push('official cross-version upgrade replaces the rc.4 build with the verified current entry without rewriting user state');
+  checks.push('official cross-version upgrade replaces the previous build with the verified current entry without rewriting user state');
   connection = await start(current.manifest);
   const saved = connection.state.templates.find(item => item.id === template.id);
   assert.equal(saved.name, 'UPGRADE_CUSTOM_ROLE');
@@ -97,7 +99,7 @@ try {
   assert.ok(result.ok); assert.equal((await result.json()).result.ok, true);
   checks.push('native session-list RPC remains functional after upgrade');
   await stop();
-  const report = { archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), previousArchiveSha256: oldHash, previousEntry, currentEntry, from: { plugin: '0.3.0', dsh: '0.3.0-rc.4' }, to: { plugin: pkg.version, dsh: harnessVersion }, checks };
+  const report = { archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), previousArchiveSha256: oldHash, previousEntry, currentEntry, from: { plugin: prior.plugin.version, dsh: prior.host.version }, to: { plugin: pkg.version, dsh: harnessVersion }, checks };
   const output = resolve(root, `artifacts/compatibility-${harnessVersion}/upgrade`); await mkdir(output, { recursive: true });
   await writeFile(resolve(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));

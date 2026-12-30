@@ -3,6 +3,7 @@ import type {} from '@deepseek-ai/cordis-plugin-loader';
 import type {} from '@deepseek-ai/dsh-plugin-manager';
 import type { BundleInfo } from '@deepseek-ai/dsh-plugin-manager';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
+import type {} from '@deepseek-ai/dsh-mcp-manager';
 import { parseDocument } from 'yaml';
 import type { EmployeeCapabilityCatalog, EmployeeIntegrationOption } from '../domain/capability-catalog.js';
 
@@ -11,7 +12,7 @@ const MCP_MODULE = '@deepseek-ai/dsh-mcp-client';
 const SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/;
 const dynamic = Symbol('unevaluated-loader-expression');
 const object = (value: unknown): Record<string, unknown> | undefined => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-interface ConfiguredMcp { id: string; enabled: boolean; entryId?: string }
+interface ConfiguredMcp { id: string; enabled: boolean; entryId?: string; connected?: boolean }
 
 /** Read only literal identity fields; never evaluate a Loader expression or expose connection settings. */
 function declaredMcps(rows: unknown, outerEnabled = true): { entries: ConfiguredMcp[]; incomplete: boolean } {
@@ -80,6 +81,19 @@ async function configuredMcps(ctx: Context, visibleTools: readonly string[], bun
       read = true;
     } catch { incomplete = true; }
   } else incomplete = true;
+  // The optional Connectors service owns its clients outside the Loader.
+  // Never retain OAuth attempts, errors, credentials or connection details.
+  try {
+    const manager = ctx.get('mcpManager');
+    if (manager) {
+      for (const { name, configured, status } of manager.list()) {
+        if (!configured) continue; // Removed servers can have retained cleanup records.
+        if (typeof name !== 'string' || !SERVER_NAME.test(name)) { incomplete = true; continue; }
+        entries.push({ id: name, enabled: status.state !== 'disabled', connected: status.state === 'connected' && status.toolCount > 0 });
+      }
+      read = true;
+    }
+  } catch { incomplete = true; }
   const presets = ctx.get('agentPresets');
   if (presets?.defaultId) {
     try {
@@ -93,13 +107,16 @@ async function configuredMcps(ctx: Context, visibleTools: readonly string[], bun
       read = true;
     } catch { incomplete = true; }
   }
-  const configured = new Map<string, boolean>();
-  for (const entry of entries) configured.set(entry.id, entry.enabled || configured.get(entry.id) === true);
+  const configured = new Map<string, ConfiguredMcp[]>();
+  for (const entry of entries) {
+    const group = configured.get(entry.id) ?? [];
+    group.push(entry);
+    configured.set(entry.id, group);
+  }
   const owners = managementOwners(await bundles);
-  const targetFor = (id: string): string | undefined => {
+  const targetFor = (declarations: readonly ConfiguredMcp[]): string | undefined => {
     // A user patch or a second preset declaration with the same service name makes the
     // effective owner ambiguous. Do not redirect to the owner of only one declaration.
-    const declarations = entries.filter(entry => entry.id === id);
     const targets = declarations.map(entry => entry.entryId ? owners.get(entry.entryId) : undefined);
     if (targets.some(names => names?.size !== 1)) return undefined;
     const names = new Set(targets.flatMap(target => [...target!]));
@@ -107,14 +124,20 @@ async function configuredMcps(ctx: Context, visibleTools: readonly string[], bun
   };
   // Match known, exact configured namespaces longest-first. Never infer a server by splitting
   // a tool name: both server names and upstream tool names may themselves contain "__".
-  const names = [...configured].filter(([, enabled]) => enabled).map(([name]) => name).sort((a, b) => b.length - a.length);
+  const names = [...configured.keys()].sort((a, b) => b.length - a.length);
   const visible = new Set<string>();
+  // Agent Mode exposes a single program entry. For managed servers the public
+  // connection status counts registered tools even when they are program bindings.
+  if (visibleTools.includes('run_code')) {
+    for (const entry of entries) if (entry.connected) visible.add(entry.id);
+  }
   for (const tool of visibleTools) {
     const name = names.find(candidate => tool.startsWith(`mcp__${candidate}__`));
-    if (name) visible.add(name);
+    if (name && configured.get(name)?.some(entry => entry.enabled && entry.connected !== false)) visible.add(name);
   }
-  const mcps = [...configured].map(([id, enabled]) => {
-    const managementBundle = targetFor(id);
+  const mcps = [...configured].map(([id, declarations]) => {
+    const enabled = declarations.some(entry => entry.enabled);
+    const managementBundle = targetFor(declarations);
     return {
       id, name: id, description: '', available: enabled && visible.has(id),
       ...(managementBundle ? { managementBundle } : {}),

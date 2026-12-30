@@ -27,7 +27,7 @@ export interface WorkforceClient {
   workCommand(action: string, payload: unknown, options?: WorkCommandOptions): Promise<unknown>;
   listCapabilities(projectId?: string): Promise<EmployeeCapabilityCatalog>;
   listModels(): Promise<EmployeeModelCatalog>;
-  snapshot(): Promise<WorkforceState>;
+  snapshot(signal?: AbortSignal): Promise<WorkforceState>;
   saveWorkflowTemplate(input: SaveWorkflowTemplateInput, options?: MutationOptions): Promise<unknown>;
   deleteWorkflowTemplate(id: string, options?: MutationOptions): Promise<unknown>;
   saveSettingsBundle(bundle: TransferBundle, options?: MutationOptions): Promise<unknown>;

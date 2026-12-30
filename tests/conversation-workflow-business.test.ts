@@ -68,10 +68,10 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, scripts: Con
       { id: 'test', name: 'Testing', roleId: 'tester', instruction: 'Test changes', outputs: ['Test report'], acceptanceCriteria: ['Critical checks pass'] },
   ] });
   const ctx = new Context();
-  await ctx.plugin(LlmRuntime); await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore); await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(ToolRuntime); await ctx.plugin(NativeToolRegistry, { allow }); await ctx.plugin(AgentRegistry); await ctx.plugin(AgentLoop);
-  await ctx.plugin(FileSystem); await ctx.plugin(WorkingDirectory); await ctx.plugin(FileTools);
+  await ctx.use(LlmRuntime); await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore); await ctx.use(SessionProjectionRegistry);
+  await ctx.use(SystemPrompt); await ctx.use(ToolRuntime); await ctx.use(NativeToolRegistry, { allow }); await ctx.use(AgentRegistry); await ctx.use(AgentLoop);
+  await ctx.use(FileSystem); await ctx.use(WorkingDirectory); await ctx.use(FileTools);
   const adapter = new ScriptedAdapter(scripts); ctx.llm.registerAdapter(['fixture'], adapter);
   ctx.systemPrompt.section({ name: 'native-identity', order: 0, text: 'NATIVE_COMPLETE_SYSTEM', complete: true });
   const attached: string[] = [];

@@ -18,19 +18,29 @@ export async function switchDshLocale(page, locale) {
     settingsContext = await browser.newContext({ storageState: await page.context().storageState() });
     const settingsPage = await settingsContext.newPage();
     await settingsPage.goto(startingUrl, { waitUntil: 'domcontentloaded' });
-    await settingsPage.getByRole('button', { name: /^(账号菜单|Account menu)$/ }).click();
-    await settingsPage.getByText(/^(设置|Settings)$/, { exact: true }).click();
+    // The account button renders before a fresh tab finishes attaching the profile.
+    await expect(settingsPage.getByRole('button', { name: 'graph_horses', exact: true })).toBeVisible({ timeout: 20000 });
     const settings = settingsPage.getByRole('dialog', { name: /^(设置|Settings)$/ });
-    await expect(settings).toBeVisible();
-    await settings.getByRole('button', { name: /^(通用设置|General)$/ }).click();
+    const openSettings = async () => {
+      await settingsPage.getByRole('button', { name: /^(账号菜单|Account menu)$/ }).click();
+      await settingsPage.getByText(/^(设置|Settings)$/, { exact: true }).click();
+      await expect(settings).toBeVisible();
+      await settings.getByRole('button', { name: /^(通用设置|General)$/ }).click();
+    };
+    await openSettings();
     const selector = settings.getByRole('button', { name: /^(中文|English)$/ });
     await expect(selector).toBeVisible();
     await selector.click();
     await settingsPage.getByRole('menuitem', { name: locale === 'en' ? 'English' : '中文', exact: true }).click();
+    const lang = locale === 'en' ? 'en' : 'zh-CN';
+    await expect(settingsPage.locator('html')).toHaveAttribute('lang', lang, { timeout: 15000 });
+    await expect(page.locator('html')).toHaveAttribute('lang', lang, { timeout: 15000 });
+    // The native Settings popover may close on a locale change. Reopen it to
+    // verify the localized label and close button without touching the test tab.
+    if (!await settings.isVisible()) await openSettings();
     await expect(settings.getByText(locale === 'en' ? 'Language' : '语言', { exact: true })).toBeVisible();
     await settings.getByRole('button', { name: locale === 'en' ? 'Close' : '关闭', exact: true }).click();
     await expect(settings).toHaveCount(0);
-    await expect(page.locator('html')).toHaveAttribute('lang', locale === 'en' ? 'en' : 'zh-CN', { timeout: 15000 });
     assert.equal(page.url(), startingUrl, 'Switching native language must retain the original page URL');
     assert.equal(navigations, 0, 'Switching native language must not navigate or reload the original page');
   } finally {

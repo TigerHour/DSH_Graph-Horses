@@ -3,6 +3,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { EmployeeCapabilityCatalog, EmployeeIntegrationOption, EmployeeSkillOption, EmployeeToolOption } from '../domain/capability-catalog.js';
 import type { CapabilityReference, EmployeeModules } from '../domain/types.js';
 import type { WorkforceClient } from './client.js';
+import versionLock from '../../build-support/version-lock.json' with { type: 'json' };
+
+const officialDocs = `https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v${versionLock.packages[''].engines.dsh}`;
 
 /** Skill routing is independent from native tool availability and permissions. */
 export function selectSkillUsage(modules: EmployeeModules, skill: EmployeeSkillOption, usage?: 'required' | 'preferred'): EmployeeModules {
@@ -56,7 +59,7 @@ type CapabilityOption = EmployeeSkillOption | EmployeeIntegrationOption;
 
 /** References only; installation and connection settings remain in DSH. */
 export function CapabilitySelector({ client, projectId, modules, onChange }: { client: WorkforceClient; projectId?: string; modules: EmployeeModules; onChange: (modules: EmployeeModules) => void }) {
-  const { t, errorMessage } = useI18n();
+  const { t, errorMessage, locale } = useI18n();
   const [catalog, setCatalog] = useState<EmployeeCapabilityCatalog>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -150,14 +153,16 @@ export function CapabilitySelector({ client, projectId, modules, onChange }: { c
       {actionError && <p className="wf-banner wf-banner-error" role="alert">{errorMessage(actionError)}</p>}
       {showMcpGuide ? <section className="wf-capability-mcp-guide" aria-label={t("MCP 接入说明")}>
         <h4 ref={guideHeading} tabIndex={-1}>{t("接入 MCP")}</h4>
-        <p>{t("当前 DSH 版本通过连接配置接入 MCP，尚无独立的原生 MCP 添加页面。")}</p>
+        <p>{t("在 DSH 的“插件”中找到“实验性插件”，启用默认关闭的“连接器”。在“已安装”中，点击“连接器”旁的“＋”添加 MCP 服务器，或选择已有服务器进行配置和测试。")}</p>
+        <button type="button" className="wf-button" onClick={() => openNativePlugins()}>{t("打开 DSH 插件页面")}</button>
+        <p>{t("也可以手动配置。已通过连接器添加的服务器无需重复配置。")}</p>
         <ol>
           <li>{t("准备本地 MCP 程序，或取得远程服务地址及认证方式。")}</li>
-          <li>{t("将连接配置合并到")} <code>$DSH_HOME/profiles/web/cordis.patch.yml</code>{t("，保留已有内容。")}</li>
+          <li>{t("将连接配置合并到")} <code>{'$DSH_HOME/profiles/<name>/cordis.patch.yml'}</code>{t("，将 <name> 换成当前配置名称，保留已有内容。")}</li>
           <li>{t("重载配置或重启 DSH，验证连接后返回这里刷新并选择。")}</li>
         </ol>
         <table><thead><tr><th>{t("类型")}</th><th>{t("连接配置")}</th></tr></thead><tbody><tr><td>{t("本地程序")}</td><td><code>stdio</code>{t("、启动命令、参数及环境变量")}</td></tr><tr><td>{t("远程服务")}</td><td><code>streamable-http</code>{t("、服务 URL 及认证请求头")}</td></tr></tbody></table>
-        <p><a href="https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-alpha.1/docs/user/guide/mcp-memory.zh.md" target="_blank" rel="noreferrer">{t("查看 DSH 官方配置示例")}</a></p>
+        <p><a href={`${officialDocs}/docs/user/guide/mcp-memory${locale === 'zh' ? '.zh' : ''}.md`} target="_blank" rel="noreferrer">{t("查看 DSH 官方配置示例")}</a></p>
         <button type="button" className="wf-button" onClick={() => setShowMcpGuide(false)}>{t("返回 MCP 列表")}</button>
       </section> : <>
       <div className="wf-capability-picker-search"><input ref={search} type="search" aria-label={t("搜索已安装能力")} placeholder={picker === 'plugins' ? t("搜索 DSH 已装插件") : picker === 'mcps' ? t("搜索 DSH 已装 MCP") : t("搜索 DSH 已有 Skill")} value={query} onChange={event => setQuery(event.target.value)} />

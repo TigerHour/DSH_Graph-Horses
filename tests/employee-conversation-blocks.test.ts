@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Context } from '@deepseek-ai/cordis';
 import { handoffSessionIds } from '../src/domain/conversation-session.js';
-import { readHandoffSessions } from '../src/client/api.js';
+import { createWorkforceClient, readHandoffSessions, waitForRetry } from '../src/client/api.js';
 import { createEmployeeConversationBlocks } from '../src/client/employee-conversation-blocks.js';
 
 type Block = { reason: string };
@@ -77,6 +78,28 @@ test('a disposed Cordis fiber cannot seed history even before its delayed effect
   assert.equal(await pending, false); assert.equal(f.read('historical-delivery'), undefined);
   f.guard.hold('late'); f.guard.observe('late', true); assert.equal(f.read('late'), undefined);
   f.guard.dispose();
+});
+
+test('a Cordis restart cancels pending employee navigation without affecting the next activation', async t => {
+  const root = new Context();
+  t.after(() => root.fiber.dispose());
+  let signal!: AbortSignal;
+  const fiber = root.use(ctx => { signal = ctx.fiber.signal; });
+  await fiber.await();
+  const previous = signal;
+  t.mock.method(globalThis, 'fetch', (path: string, init: RequestInit) => {
+    assert.equal(path, '/digital-workers/api/state');
+    assert.equal(init.signal, previous);
+    return new Promise((_, reject) => previous.addEventListener('abort', () => reject(previous.reason), { once: true }));
+  });
+  const pendingRetry = assert.rejects(waitForRetry(10000, previous), { name: 'AbortError' });
+  const pendingRead = assert.rejects(createWorkforceClient().snapshot(previous), { name: 'AbortError' });
+  await fiber.restart();
+  await Promise.all([pendingRetry, pendingRead]);
+  assert.equal(previous.aborted, true);
+  assert.equal(signal.aborted, false);
+  assert.equal(fiber.isDisposed, false);
+  await assert.rejects(waitForRetry(10000, previous), { name: 'AbortError' });
 });
 
 test('handoff startup retries transient reads, rejects bad or unauthorized responses and cancels pending work', async t => {

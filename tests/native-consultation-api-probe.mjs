@@ -39,15 +39,15 @@ for (const pkg of ['dsh-session', 'dsh-session-data-persisted', 'dsh-session-sto
   assert.equal(report.versions[pkg], harnessVersion, `${pkg} must come from the target official SDK`);
 }
 try {
-  for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime]) await ctx.plugin(plugin);
-  await ctx.plugin(NativeToolRegistry);
-  await ctx.plugin(SandboxPolicy, { mode: 'read-only', workspaceRoot: cwd });
-  await ctx.plugin(SandboxedFileSystem);
-  await ctx.plugin(WorkingDirectory, { defaultDirectory: cwd });
-  await ctx.plugin(SkillRegistry);
-  await ctx.plugin(AgentRegistry);
-  await ctx.plugin(AgentLoop);
-  await ctx.plugin(SkillTool);
+  for (const plugin of [LlmRuntime, PersistedSessionDataService, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime]) await ctx.use(plugin);
+  await ctx.use(NativeToolRegistry);
+  await ctx.use(SandboxPolicy, { mode: 'read-only', workspaceRoot: cwd });
+  await ctx.use(SandboxedFileSystem);
+  await ctx.use(WorkingDirectory, { defaultDirectory: cwd });
+  await ctx.use(SkillRegistry);
+  await ctx.use(AgentRegistry);
+  await ctx.use(AgentLoop);
+  await ctx.use(SkillTool);
   ctx.llm.registerAdapter(['offline-resident-probe'], adapter);
   ctx.tools.register(tool('probe_native_read'));
   ctx.skills.register({ name: 'probe-native-skill', description: 'Native summary sentinel', source: 'custom', content: 'SYNTHETIC_SKILL_BODY' });
@@ -113,10 +113,10 @@ try {
 }
 const ptc = new Context();
 try {
-  await ptc.plugin(PersistedSessionDataService);
-  await ptc.plugin(SessionStore);
-  await ptc.plugin(SessionProjectionRegistry);
-  await ptc.plugin(SystemPrompt);
+  await ptc.use(PersistedSessionDataService);
+  await ptc.use(SessionStore);
+  await ptc.use(SessionProjectionRegistry);
+  await ptc.use(SystemPrompt);
   let ptcExecuted = 0;
   ptc.provide('ptcRuntime', {
     language: 'typescript', isolation: 'synthetic-in-memory', programFormat: 'function-body', retainsState: false,
@@ -129,12 +129,12 @@ try {
     },
     release: async () => {},
   });
-  await ptc.plugin(ToolRuntime);
-  await ptc.plugin(PtcToolRegistry);
-  await ptc.plugin(SandboxPolicy, { mode: 'read-only', workspaceRoot: cwd });
-  await ptc.plugin(SandboxedFileSystem);
-  await ptc.plugin(WorkingDirectory, { defaultDirectory: cwd });
-  await ptc.plugin(LlmRuntime); await ptc.plugin(AgentRegistry); await ptc.plugin(AgentLoop);
+  await ptc.use(ToolRuntime);
+  await ptc.use(PtcToolRegistry);
+  await ptc.use(SandboxPolicy, { mode: 'read-only', workspaceRoot: cwd });
+  await ptc.use(SandboxedFileSystem);
+  await ptc.use(WorkingDirectory, { defaultDirectory: cwd });
+  await ptc.use(LlmRuntime); await ptc.use(AgentRegistry); await ptc.use(AgentLoop);
   ptc.tools.register(tool('probe_ptc_native'));
   const ptcAdapter = new class extends LlmAdapter {
     requests = [];

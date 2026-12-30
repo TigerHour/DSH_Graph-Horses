@@ -24,7 +24,7 @@ import { retireWorkflowContexts, workflowContextDefinition } from '../src/harnes
 
 // The published AgentLoop entry omits its runtime-context type-only import.
 // Mirror that producer's MessageSourceMap entry for restored test snapshots.
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'runtime-context': { kind: 'runtime-context' } & ContextFormed;
   }
@@ -74,12 +74,12 @@ function deferred<T = void>() {
 }
 async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0], deps: ConversationWorkflowRuntimeDependencies & { offered?: string[] }, options: { existing?: boolean; toolsMode?: 'native' | 'ptc'; inHistory?: boolean; nativeMaxTokens?: number; beforeRegister?: (agent: AgentHandle['agent'], ctx: Context) => void } = {}) {
   const ctx = new Context();
-  await ctx.plugin(LlmRuntime);
-  await ctx.plugin(PersistedSessionDataService);
-  await ctx.plugin(SessionStore);
-  await ctx.plugin(SessionProjectionRegistry);
-  await ctx.plugin(FixtureSessionQuery);
-  await ctx.plugin(SystemPrompt);
+  await ctx.use(LlmRuntime);
+  await ctx.use(PersistedSessionDataService);
+  await ctx.use(SessionStore);
+  await ctx.use(SessionProjectionRegistry);
+  await ctx.use(FixtureSessionQuery);
+  await ctx.use(SystemPrompt);
   let ptcExecutions = 0;
   if (options.toolsMode === 'ptc') ctx.provide('ptcRuntime', {
     language: 'typescript', isolation: 'process', programFormat: 'function-body', retainsState: false, executionInstructions: 'Fixture PTC runtime.',
@@ -87,10 +87,10 @@ async function fixture(scripts: ConstructorParameters<typeof ScriptedAdapter>[0]
     run: async () => { ptcExecutions++; return { value: 'FIXTURE_PROGRAM_EXECUTED', output: [] }; }, release: async () => {},
     sandboxMode: 'workspace-write', timeout: { defaultMs: 1000, maxMs: 1000 },
   } as never);
-  await ctx.plugin(ToolRuntime);
-  await ctx.plugin(options.toolsMode === 'ptc' ? PtcToolRegistry : NativeToolRegistry);
-  await ctx.plugin(AgentRegistry);
-  await ctx.plugin(AgentLoop);
+  await ctx.use(ToolRuntime);
+  await ctx.use(options.toolsMode === 'ptc' ? PtcToolRegistry : NativeToolRegistry);
+  await ctx.use(AgentRegistry);
+  await ctx.use(AgentLoop);
   const adapter = new ScriptedAdapter(scripts, options.inHistory);
   ctx.llm.registerAdapter(['fixture'], adapter);
   ctx.systemPrompt.section({ name: 'native-complete', order: -1000, text: 'NATIVE_COMPLETE_SYSTEM', complete: options.toolsMode !== 'ptc' });
@@ -411,6 +411,24 @@ test('first PTC request retains the official run_code projection and includes th
     await f.send('PTC schema');
     assert.equal(prepared, 1); assert.equal(f.adapter.requests.length, 1);
   } finally { await f.cleanup(); }
+});
+
+test('Agent Mode rejects a workflow name already bound inside run_code and withdraws partial registrations', async () => {
+  let prepared = 0;
+  const f = await fixture([], { offered: ['partial_lease_tool', 'workflow_fixture'], isDeliverySession: () => false,
+    prepare: async () => { prepared++; return lease(undefined, { tools: [tool('partial_lease_tool'), tool()] }); },
+  }, { toolsMode: 'ptc' });
+  const original = tool();
+  const remove = f.ctx.tools.register(original);
+  try {
+    assert.equal(f.ctx.tools.get(original.name, f.agent), undefined);
+    await f.send('do not replace an inherited binding');
+    assert.equal(prepared, 0);
+    assert.equal(f.adapter.requests.length, 0);
+    assert.equal(f.ctx.tools.getRegistration(original.name, f.agent), original);
+    assert.equal(f.ctx.tools.getRegistration('partial_lease_tool', f.agent), undefined);
+    assert.deepEqual(f.ctx.tools.getAll(f.agent).map(item => item.name), ['run_code']);
+  } finally { remove(); await f.cleanup(); }
 });
 
 test('lease model clears inherited reasoning effort and None restores the current native effort', async () => {

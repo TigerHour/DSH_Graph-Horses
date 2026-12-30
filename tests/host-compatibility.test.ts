@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { checkHost, requiredPublicInterfaces } from '../integration/check-host.mjs';
 import { harnessVersion } from '../integration/harness-baseline.mjs';
+
+test('every injected client has a preflight check, including the trigger service and its menu', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(pkg.dsh.client.inject.toSorted(), Object.keys(requiredPublicInterfaces).sort());
+  for (const name of ['@deepseek-ai/dsh-client-input-trigger', '@deepseek-ai/dsh-client-ui-input-trigger']) {
+    assert.ok(pkg.dsh.client.inject.includes(name));
+    assert.equal(pkg.peerDependencies[name], harnessVersion);
+  }
+});
 
 test('host preflight accepts the official global panel API without patched workspace slots', async () => {
   const root = await mkdtemp(resolve(tmpdir(), 'workforce-host-contract-'));

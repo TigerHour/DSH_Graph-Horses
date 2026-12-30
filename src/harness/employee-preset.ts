@@ -4,7 +4,7 @@ import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session';
 import { setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy';
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox';
 import { setApprovalPolicy, type ApprovalPolicy } from '@deepseek-ai/dsh-user-approval';
-import type {} from '@deepseek-ai/dsh-permission-presets';
+import { AUTO_PRESET, CUSTOM_PRESET } from '@deepseek-ai/dsh-permission-presets';
 import type {} from '@deepseek-ai/dsh-session-persistence';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 
@@ -23,7 +23,7 @@ export async function readNativeEmployeeContext(ctx: Context, sourceSessionId: s
   const id = SessionId(sourceSessionId);
   const sourceAgent = ctx.agents.get(id);
   const session = sourceAgent?.session;
-  const state: NativeEmployeeContext = { sourceAgent, presetId: sourceAgent ? presets?.composedPreset(sourceAgent.ctx) : undefined };
+  const state: NativeEmployeeContext = { sourceAgent };
   const fold = (events: readonly SessionEvent[]) => {
     for (const event of events) {
       if (event.type === 'agent-preset/selected') state.presetId = event.data.agentPreset;
@@ -32,18 +32,21 @@ export async function readNativeEmployeeContext(ctx: Context, sourceSessionId: s
       else if (event.type === 'approval/policy') state.approval = event.data.policy;
     }
   };
-  if (session) {
-    state.presetId ??= session.header.agentPreset;
+  if (sourceAgent && session) {
+    state.presetId = session.header.agentPreset;
     fold(session.snapshotEvents());
-    if (sourceAgent) state.presetId = presets?.composedPreset(sourceAgent.ctx) ?? state.presetId;
-    state.permission = ctx.get('permissionPresets')?.current(session) ?? state.permission;
+    // Live composition wins over the creation header, including legacy aliases.
+    state.presetId = presets?.composedPreset(sourceAgent.ctx) ?? presets?.presetForSession(session) ?? state.presetId;
+    // A disconnected Auto reviewer can make current() report Custom or Full.
+    // Preserve the recorded intent so the native setter must re-admit Auto.
+    if (state.permission !== AUTO_PRESET) state.permission = ctx.get('permissionPresets')?.current(session) ?? state.permission;
     state.sandbox ??= ctx.get('sandboxPolicy')?.resolve({ session }).mode;
   } else {
     const persistence = ctx.get('sessionPersistence');
     if (persistence) {
       const handle = await persistence.open(id, 'read', { signal });
       try {
-        state.presetId ??= handle.header.agentPreset;
+        state.presetId = handle.header.agentPreset;
         for (let offset = 0; ; offset += 500) {
           signal.throwIfAborted();
           const { events } = await handle.read(offset, 500, { signal });
@@ -51,6 +54,8 @@ export async function readNativeEmployeeContext(ctx: Context, sourceSessionId: s
           if (events.length < 500) break;
         }
       } finally { await handle.close(); }
+      // Let DSH map retired preset names, respecting explicit custom declarations.
+      if (state.presetId && presets) state.presetId = (await presets.resolve(state.presetId)).id;
     } else if (ctx.get('sandboxPolicy') || ctx.get('permissionPresets')) {
       throw new Error('无法读取来源会话的原生权限，请打开来源会话后重试');
     }
@@ -68,7 +73,7 @@ export async function applyNativeEmployeeContext(ctx: Context, agentCtx: Context
     const inherited = state.sourceAgent && presets.composeFrom(agentCtx, state.sourceAgent.ctx);
     if (!inherited) await presets.mount(agentCtx, state.presetId);
   }
-  if (state.permission && state.permission !== 'custom') {
+  if (state.permission && state.permission !== CUSTOM_PRESET) {
     const permissions = ctx.get('permissionPresets');
     if (!permissions) throw new Error('来源会话的原生权限预设服务不可用');
     permissions.set(agent.session, state.permission);
