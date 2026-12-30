@@ -4,7 +4,7 @@
 
 | 交付项 | 核对值 |
 | --- | --- |
-| [本地安装包](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz) | 1,370,806 字节，429 个文件 |
+| [仓库安装包](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz) | 1,370,806 字节，429 个文件 |
 | [SHA-256](../releases/v0.4.1-dsh-alpha.1/dsh-plugin-composable-workforce-0.4.1.tgz.sha256) | `feb22a3f6d7cbdf94056f496ad0f2f4009e4dd545597ae53a15c8f26fa5e1a5f` |
 | 构建标识 | `v0.4.1-dsh-alpha.1` |
 | [Git 分发标签](https://github.com/TigerHour/DSH_Graph-Horses/tree/bundle-v0.4.1-dsh-alpha.1) | `bundle-v0.4.1-dsh-alpha.1` 对应 `f5ff8b5d6bd2135e2e90f3d49cf9f990042c5ae1` |
@@ -53,7 +53,14 @@
 
 [源码标签 `v0.4.1-dsh-alpha.1`](https://github.com/TigerHour/DSH_Graph-Horses/tree/v0.4.1-dsh-alpha.1) 指向 [`41caf74`](https://github.com/TigerHour/DSH_Graph-Horses/commit/41caf742e2d15cb70357fc21a6aa5411b04a76b3)。匿名克隆该标签，保留 LF 换行，在根目录和 Wiki 目录使用锁文件离线安装依赖。重新构建、打包后得到相同的 SHA-256。归档内说明保留构建时的状态，后续发布记录和安装说明更新在 `main`。
 
-从 GitHub Raw 匿名读取 Git 索引、图标、包清单、安装包和校验文件，5 个文件都与本地逐字节一致。使用官方 DSH `0.4.1-alpha.1` 的独立 Web profile 订阅[公开 Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json)。发现页推荐 `0.4.1`，中英文详情与归档一致。安装后对比 429 个文件，差异为 0。重启、鉴权、Git 更新识别、后续版本模拟、卸载和移除索引均通过。后续版本仅在本地模拟。
+[两个索引同步后](https://github.com/TigerHour/DSH_Graph-Horses/commit/29ac2d976d4a9d8d24830dcbfb22ff87d12b0944)，从 GitHub Raw 匿名读取 Git 与 npm 索引、图标、包清单、安装包和校验文件。6 个文件与仓库逐字节一致。npm 索引 SHA-256 为 `c89e4f51c87f82177e06c25194bea5eb7024fdb749e66bd9c471d72246906076`。
+
+| 官方宿主 | [npm 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/npm.json) | [Git 索引](https://raw.githubusercontent.com/TigerHour/DSH_Graph-Horses/main/market/index.json) |
+| --- | --- | --- |
+| `0.4.1-alpha.1` | 仅推荐 `0.4.1` | 仅推荐 `0.4.1` |
+| `0.4.0-alpha.1` | 仅推荐 `0.4.0` | 仅推荐 `0.4.0` |
+
+使用官方 DSH `0.4.1-alpha.1` 的独立 Web profile 分别通过两个公网索引发现和安装插件。中英文详情与验收归档一致。两次安装各对比 429 个文件，差异均为 0。重启、鉴权、更新来源识别、卸载、再次重启和移除索引均通过。npm 来源识别为 `registry`，Git 来源识别为 `git`。Git 的后续兼容版本提示仅在本地模拟。旧宿主的公网复测只检查发现与推荐结果。
 
 ## Windows Desktop Host
 
